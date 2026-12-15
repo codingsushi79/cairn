@@ -4,6 +4,8 @@ A coding agent for your terminal that works with any model: Claude, GPT, Gemini,
 
 Each message goes to the cheapest model that can handle it. Lookups and small edits go to a small model, normal coding work goes to a mid-size one, and hard problems go to the largest. `/cost` shows what you spent and what the same work would have cost on the largest model.
 
+Website: https://cairn-cli.vercel.app
+
 ## Install
 
 ```sh
