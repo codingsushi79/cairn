@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cairn: a coding agent that uses the right model for each task</title>
+<meta name="description" content="cairn is an open-source terminal coding agent. It works with Claude, GPT, Gemini, local models and AI CLIs, and sends each message to the cheapest model that can handle it.">
+<meta name="claude:search" content="Product site for cairn, an open-source terminal coding agent that routes each task to a fast, balanced or strong model across Claude, GPT, Gemini, local models and AI CLIs. Light, clean developer-tool landing page with an install command, a terminal screenshot, numbered feature sections, a cost example, integrations with other agents, and a footer.">
+<meta property="og:title" content="cairn">
+<meta property="og:description" content="A terminal coding agent that uses the right model for each task.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cellipse cx='16' cy='26' rx='13' ry='4.5' fill='%23767c80'/%3E%3Cellipse cx='15.5' cy='18' rx='9' ry='3.4' fill='%23979c9e'/%3E%3Cellipse cx='16.5' cy='11' rx='5.6' ry='2.6' fill='%23b8b1a5'/%3E%3Ccircle cx='17.5' cy='4.8' r='2.6' fill='%23879a1c'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#fbfaf7; --bg2:#f3f1ec; --card:#ffffff; --ink:#121417; --ink2:#3a3f45; --mute:#646a71; --line:#e3e0d8;
+  --accent:#4f6410; --lichen:#c9d96b; --dark:#121519;
+  --t-fast:#56d4dd; --t-bal:#79c0ff; --t-strong:#d2a8ff; --ok:#7ee787;
+  --radius:14px;
+}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;margin:0;letter-spacing:-.02em;line-height:1.08;font-weight:600}
+h1{font-size:clamp(40px,6vw,72px);letter-spacing:-.035em}
+h2{font-size:clamp(30px,3.8vw,48px);letter-spacing:-.03em}
+h3{font-size:20px;letter-spacing:-.01em;line-height:1.25}
+p{margin:0}
+a{color:inherit}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,Menlo,monospace}
+code{font-size:.92em;background:var(--bg2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;overflow-wrap:anywhere}
+pre{overflow-x:auto}
+.wrap{max-width:1200px;margin:0 auto;padding:0 max(4vw,20px)}
+section{padding:clamp(64px,9vw,120px) 0}
+.eyebrow{font:500 13px/1 "JetBrains Mono",monospace;color:var(--accent);text-transform:uppercase;letter-spacing:.08em;margin-bottom:18px;display:block}
+.lede{font-size:clamp(17px,1.5vw,20px);color:var(--mute);max-width:60ch;margin-top:20px}
+.btn{display:inline-flex;align-items:center;gap:8px;min-height:46px;padding:0 20px;border-radius:999px;font:600 15px Inter,sans-serif;text-decoration:none;border:1px solid transparent;cursor:pointer}
+.btn-dark{background:var(--ink);color:#fff}
+.btn-dark:hover{background:#2a2e33}
+.btn:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.arrow{display:inline-flex;align-items:center;gap:6px;font-weight:600;color:var(--ink);text-decoration:none;margin-top:16px}
+.arrow:hover span{transform:translateX(3px)}
+.arrow span{transition:transform .15s}
+
+.announce{background:var(--ink);color:#e9e7e1;font-size:14px;text-align:center;padding:10px 16px}
+.announce a{color:var(--lichen);font-weight:600;text-decoration:none;margin-left:6px}
+nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:28px;height:68px}
+.brand{display:flex;align-items:center;gap:10px;font:700 21px "Inter Tight",sans-serif;letter-spacing:-.02em;text-decoration:none}
+.links{display:flex;gap:26px}
+.links a{text-decoration:none;color:var(--ink2);font-size:15px;font-weight:500}
+.links a:hover{color:var(--ink)}
+.navr{margin-left:auto;display:flex;align-items:center;gap:18px}
+.navr .gh{text-decoration:none;font-weight:500;font-size:15px;color:var(--ink2);display:flex;align-items:center;gap:6px}
+.navr .btn{min-height:40px;padding:0 16px;font-size:14px}
+@media(max-width:860px){.links{display:none}}
+@media(max-width:420px){.navr .gh{display:none}}
+
+.hero{padding:clamp(56px,8vw,104px) 0 0}
+.hero h1{max-width:15ch}
+.install{margin-top:28px;max-width:620px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;box-shadow:0 1px 2px rgb(0 0 0/.04)}
+.tabs{display:flex;border-bottom:1px solid var(--line);padding:0 6px}
+.tabs button{background:none;border:0;font:500 14px Inter,sans-serif;color:var(--mute);padding:12px;min-height:44px;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+.cmd{display:flex;align-items:center;gap:10px;padding:12px 12px 12px 18px}
+.cmd pre{margin:0;flex:1;font-size:14px;white-space:pre}
+.cmd pre::before{content:"$ ";color:var(--mute)}
+.copy{flex:none;min-height:40px;min-width:72px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font:600 14px Inter,sans-serif;cursor:pointer;color:var(--ink)}
+.copy.done{background:var(--accent);border-color:var(--accent);color:#fff}
+.small{font-size:14px;color:var(--mute);margin-top:12px}
+
+.shot{margin-top:clamp(48px,6vw,80px);position:relative;isolation:isolate}
+.shot::before{content:"";position:absolute;inset:40px 0 -60px;background:radial-gradient(60% 60% at 50% 40%,#e9edd0 0%,transparent 70%);z-index:-1}
+.term{background:var(--dark);border-radius:16px;box-shadow:0 40px 80px -30px rgb(20 25 30/.45),0 0 0 1px rgb(0 0 0/.08);overflow:hidden;color:#d8d6d0}
+.bar{display:flex;align-items:center;gap:8px;padding:12px 16px;background:#191d21}
+.bar i{width:12px;height:12px;border-radius:50%;background:#3a4044}
+.bar span{margin-left:10px;font:12.5px "JetBrains Mono",monospace;color:#6f767a}
+.screen{display:grid;grid-template-columns:minmax(0,1fr) 250px;font:13px/1.65 "JetBrains Mono",monospace}
+.main{padding:14px 18px 0;white-space:pre;overflow:hidden}
+.side{border-left:1px solid #2a3034;padding:14px 16px;white-space:pre;overflow:hidden}
+.inbox{grid-column:1/-1;margin:10px 14px 0;border:1px solid #3a4044;border-radius:8px;padding:4px 12px;color:#6f767a}
+.status{grid-column:1/-1;display:flex;justify-content:space-between;padding:6px 16px 12px;color:#6f767a;white-space:nowrap;overflow:hidden;gap:16px}
+.d{color:#6f767a}.u{color:#fff}.f{color:var(--t-fast)}.b{color:var(--t-bal)}.s{color:var(--t-strong)}.g{color:var(--ok)}.a{color:var(--lichen)}.w{color:#e3b341}.hd{color:#9aa0a3;font-weight:700}.bo{color:#fff;font-weight:700}
+.add{background:#0f2d1a;color:#aff5b4}.del{background:#3a1418;color:#ffdcd7}
+.cur{display:inline-block;width:8px;height:15px;background:var(--lichen);vertical-align:-3px;animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+@media(prefers-reduced-motion:reduce){.cur{animation:none}html{scroll-behavior:auto}}
+@media(max-width:820px){.screen{grid-template-columns:minmax(0,1fr)}.side{display:none}.screen{font-size:12px}}
+
+.works{padding:56px 0 0;text-align:center}
+.works p{font-size:14px;color:var(--mute)}
+.names{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 34px;margin-top:20px;font:600 18px "Inter Tight",sans-serif;color:#8a8f94;letter-spacing:-.01em}
+
+.head2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:end}
+@media(max-width:860px){.head2{grid-template-columns:minmax(0,1fr)}}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:56px;border-top:1px solid var(--line)}
+.nums>div{padding:28px 28px 8px 0}
+.nums>div+div{padding-left:28px;border-left:1px solid var(--line)}
+@media(max-width:860px){.nums{grid-template-columns:minmax(0,1fr)}.nums>div,.nums>div+div{padding:24px 0 8px;border-left:0}.nums>div+div{border-top:1px solid var(--line)}}
+.n{font:500 13px "JetBrains Mono",monospace;color:var(--mute);display:block;margin-bottom:14px}
+.nums p{color:var(--mute);margin-top:10px}
+
+.tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:48px}
+@media(max-width:860px){.tiers{grid-template-columns:minmax(0,1fr)}}
+.tier{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:24px}
+.tier .tag{font:600 13px "JetBrains Mono",monospace;padding:4px 10px;border-radius:999px;display:inline-block}
+.tier h3{margin-top:16px}
+.tier p{color:var(--mute);font-size:15px;margin-top:8px}
+.tier .m{font:13px "JetBrains Mono",monospace;color:var(--ink2);margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.costcard{margin-top:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:clamp(24px,3vw,40px);display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:40px;align-items:center}
+@media(max-width:860px){.costcard{grid-template-columns:minmax(0,1fr)}}
+.big{font:600 clamp(56px,8vw,96px)/1 "Inter Tight",sans-serif;letter-spacing:-.04em}
+.bars{display:grid;gap:14px}
+.row{display:grid;grid-template-columns:100px minmax(0,1fr) 60px;gap:12px;align-items:center;font-size:15px}
+.track{height:28px;background:var(--bg2);border-radius:8px;overflow:hidden;display:flex}
+.track i{display:block;height:100%}
+.row b{text-align:right;font-variant-numeric:tabular-nums}
+.legend{font-size:13px;color:var(--mute);margin-top:4px}
+.fine{font-size:13px;color:var(--mute);margin-top:16px}
+
+.ptabs{display:flex;gap:8px;flex-wrap:wrap;margin-top:40px}
+.ptabs button{font:500 15px Inter,sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink2);border-radius:999px;padding:10px 18px;min-height:44px;cursor:pointer}
+.ptabs button span{font-family:"JetBrains Mono",monospace;color:var(--mute);margin-right:8px;font-size:13px}
+.ptabs button[aria-selected=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.ptabs button[aria-selected=true] span{color:#9aa0a3}
+.panel{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:24px}
+@media(max-width:860px){.panel{grid-template-columns:minmax(0,1fr)}}
+.feat{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:28px}
+.feat .n{margin-bottom:18px}
+.feat p{color:var(--mute);margin-top:10px;font-size:15px}
+.feat pre{margin:18px 0 0;background:var(--dark);color:#d8d6d0;border-radius:10px;padding:14px 16px;font-size:13px;line-height:1.6}
+.feat pre .c{color:#6f767a}.feat pre .y{color:var(--lichen)}
+
+.split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:48px}
+@media(max-width:860px){.split{grid-template-columns:minmax(0,1fr)}}
+.tile{border-radius:20px;padding:clamp(28px,3vw,44px);display:flex;flex-direction:column;min-height:340px}
+.tile.light{background:var(--bg2);border:1px solid var(--line)}
+.tile.dark{background:var(--dark);color:#e9e7e1}
+.tile.dark p{color:#9aa0a3}
+.tile.dark .arrow{color:var(--lichen)}
+.tile.dark code{background:#1d2226;border-color:#2d3439;color:#e9e7e1}
+.tile h3{font-size:28px;letter-spacing:-.02em}
+.tile p{color:var(--mute);margin-top:12px}
+.tile pre{margin:auto 0 0;padding-top:28px;font-size:13.5px;line-height:1.7;white-space:pre-wrap}
+
+.trust{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:48px;align-items:center}
+@media(max-width:860px){.trust{grid-template-columns:minmax(0,1fr)}}
+.badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.badge{display:flex;gap:14px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+.badge svg{flex:none;width:40px;height:40px;padding:9px;border-radius:50%;background:var(--bg2);color:var(--accent)}
+.badge b{display:block;font-weight:600}
+.badge span{font-size:14px;color:var(--mute)}
+@media(max-width:480px){.badges{grid-template-columns:minmax(0,1fr)}}
+
+.closing{background:var(--dark);color:#f2f0ea;border-radius:24px;padding:clamp(40px,6vw,80px) clamp(20px,6vw,80px);text-align:center;position:relative;overflow:hidden}
+.closing h2{max-width:18ch;margin:0 auto}
+.closing>p{color:#9aa0a3;margin:16px auto 0;max-width:52ch}
+.closing .install{margin:32px auto 0;background:#1d2226;border-color:#2d3439;text-align:left}
+.closing .tabs{border-color:#2d3439}
+.closing .tabs button{color:#9aa0a3}
+.closing .tabs button[aria-selected=true]{color:#fff;border-bottom-color:var(--lichen)}
+.closing .cmd pre{color:#e9e7e1}
+.closing .copy{background:#121519;border-color:#2d3439;color:#e9e7e1}
+.closing svg.stack{position:absolute;right:-30px;bottom:-30px;width:220px;height:220px;opacity:.12}
+
+footer{padding:64px 0 40px}
+.fgrid{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:32px}
+@media(max-width:760px){.fgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.fgrid h4{font:600 14px Inter,sans-serif;margin:0 0 12px}
+.fgrid ul{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.fgrid a{color:var(--mute);text-decoration:none;font-size:14px}
+.fgrid a:hover{color:var(--ink)}
+.fgrid .brand{color:var(--ink);font-size:19px}
+.fgrid .about{color:var(--mute);font-size:14px;margin-top:12px;max-width:34ch}
+.legal{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;border-top:1px solid var(--line);margin-top:48px;padding-top:24px;font-size:13px;color:var(--mute)}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="logo" viewBox="0 0 32 32">
+      <ellipse cx="16" cy="26.5" rx="13" ry="4.4" fill="#767c80"/>
+      <ellipse cx="16" cy="25.3" rx="12" ry="3.4" fill="#979c9e"/>
+      <ellipse cx="15.5" cy="18.4" rx="9" ry="3.3" fill="#767c80"/>
+      <ellipse cx="15.5" cy="17.3" rx="8.2" ry="2.7" fill="#a9aeb0"/>
+      <ellipse cx="16.5" cy="11.2" rx="5.6" ry="2.5" fill="#8a8f92"/>
+      <ellipse cx="16.5" cy="10.3" rx="5" ry="2" fill="#c3c0b7"/>
+      <circle cx="17.5" cy="4.8" r="2.5" fill="#879a1c"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="announce">New in 0.2: parallel attempts in git worktrees, MCP servers, rewind and spending limits.<a href="https://github.com/codingsushi79/cairn/releases">Release notes →</a></div>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><svg width="28" height="28"><use href="#logo"/></svg>cairn</a>
+    <div class="links">
+      <a href="#routing">Routing</a>
+      <a href="#features">Features</a>
+      <a href="#agents">Other agents</a>
+      <a href="https://github.com/codingsushi79/cairn#readme">Docs</a>
+    </div>
+    <div class="navr">
+      <a class="gh" href="https://github.com/codingsushi79/cairn"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>GitHub</a>
+      <a class="btn btn-dark" href="#install">Install</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <h1>Use the right model for every coding task.</h1>
+    <p class="lede">cairn is a coding agent for your terminal. It works with Claude, GPT, Gemini, local models and the AI CLIs you already use, and it sends each message to the cheapest model that can handle it.</p>
+    <div class="install" id="install">
+      <div class="tabs" role="tablist" aria-label="Install method"></div>
+      <div class="cmd"><pre class="cmd-text"></pre><button class="copy" type="button">Copy</button></div>
+    </div>
+    <p class="small">macOS and Linux. One binary, about 10 MB to download. Open source under MIT.</p>
+
+    <div class="shot">
+      <div class="term" role="img" aria-label="Screenshot of a cairn session: a quick question answered by the fast model, then a hard bug fix on the strong model, with a side panel showing routing and spend">
+        <div class="bar"><i></i><i></i><i></i><span>~/code/api · cairn</span></div>
+        <div class="screen">
+<div class="main"><span class="a">◆ cairn</span> <span class="d">~/code/api  ⎇ main</span>
+
+<span class="u">› where do we validate JWTs?</span>
+  <span class="f">⚡ fast</span><span class="d"> · anthropic/claude-haiku-5-5 · lookup</span>
+
+<span class="g">⏺</span> <span class="bo">Grep</span><span class="d">(</span>jwt.Verify|ParseWithClaims<span class="d">)</span>
+  <span class="d">⎿  3 matches</span>
+
+<span class="a">●</span> In <span class="a">internal/auth/middleware.go:42</span>, which calls
+  <span class="a">jwt.ParseWithClaims</span> with the RS256 key.
+  <span class="d">✓ 1.9s · 4.1k in · 96 out · $0.0006</span>
+
+<span class="u">› refresh races when two tabs refresh at once.</span>
+<span class="u">  fix it and add a regression test</span>
+  <span class="s">◆ strong</span><span class="d"> · anthropic/claude-opus-5-5 · hard task</span>
+
+<span class="g">⏺</span> <span class="bo">Explore</span><span class="d">(trace token refresh)  claude-haiku-5-5</span>
+  <span class="d">⎿  9 tool calls · 6.2s</span>
+
+<span class="g">⏺</span> <span class="bo">Edit</span><span class="d">(</span>internal/auth/refresh.go<span class="d">)</span>
+     <span class="del">-	tok, err := s.store.Rotate(ctx, old)</span>
+     <span class="add">+	tok, err := s.store.RotateOnce(ctx, old, s.window)</span>
+
+<span class="g">⏺</span> <span class="bo">Bash</span><span class="d">(</span>go test -race ./internal/auth/...<span class="d">)</span>
+  <span class="d">⎿  ok · 2.4s</span>
+</div>
+<div class="side"><span class="hd">ROUTING</span>
+<span class="f">fast</span>      <span class="d">claude-haiku-5-5</span>
+<span class="b">balanced</span>  <span class="d">claude-sonnet-5-5</span>
+<span class="s">strong</span>  <span class="d">▸ claude-opus-5-5</span>
+
+<span class="hd">USAGE</span>
+<span class="d">tokens</span>              61.2k
+<span class="d">cost</span>                $0.21
+<span class="d">all on strong</span>       $0.72
+<span class="d">saved</span>                 <span class="g">71%</span>
+
+<span class="hd">TODOS 2/3</span>
+<span class="g">☒</span> <span class="d">trace refresh flow</span>
+<span class="g">☒</span> <span class="d">make rotate idempotent</span>
+<span class="a">◼</span> <span class="bo">add race test</span>
+
+<span class="hd">CHANGED · 2</span>
+refresh.go          <span class="g">+14</span> <span class="w">-3</span>
+refresh_test.go     <span class="g">+41</span> <span class="w">-0</span>
+</div>
+<div class="inbox"><span class="a">›</span> <span class="cur"></span></div>
+<div class="status"><span class="g">⏵⏵ accept edits</span><span><span class="s">◆ claude-opus-5-5</span> · 61.2k tok · $0.21 · <span class="g">saved 71%</span></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="works">
+  <div class="wrap">
+    <p>Works with the models and tools you already have</p>
+    <div class="names"><span>Anthropic</span><span>OpenAI</span><span>Gemini</span><span>OpenRouter</span><span>Ollama</span><span>LM Studio</span><span>Groq</span><span>DeepSeek</span><span>Mistral</span><span>Claude Code</span><span>Codex</span></div>
+  </div>
+</div>
+
+<section id="routing">
+  <div class="wrap">
+    <div class="head2">
+      <div><span class="eyebrow">Routing</span><h2>Small model for small jobs. Big model for hard ones.</h2></div>
+      <p class="lede" style="margin:0">Most of what you ask a coding agent is simple: find this, rename that, explain this function. Running all of it on the largest model costs more and makes you wait. cairn decides per message.</p>
+    </div>
+    <div class="nums">
+      <div><span class="n">01</span><h3>Scored on your machine</h3><p>Each message is checked with fast local rules: the kind of task, its length, stack traces, files mentioned. There is no extra model call, so routing adds no delay.</p></div>
+      <div><span class="n">02</span><h3>One model per turn</h3><p>The chosen model handles the whole turn, so prompt caching keeps working. "Yes, do it" stays on the same tier as the plan it approves.</p></div>
+      <div><span class="n">03</span><h3>Moves up when it struggles</h3><p>Say "still broken" or let a turn fail a few tool calls and the next try goes to a stronger model. Over time cairn learns which kinds of task need more in each project.</p></div>
+    </div>
+
+    <div class="tiers">
+      <div class="tier"><span class="tag" style="background:#e3f6f7;color:#0e6d73">⚡ fast</span><h3>Lookups and small edits</h3><p>Questions, searches, renames, summaries. Also runs search subagents and conversation compaction.</p><div class="m">Haiku 5.5 · GPT nano · Flash-Lite · local 8B</div></div>
+      <div class="tier"><span class="tag" style="background:#e6f0fd;color:#1d5fae">◇ balanced</span><h3>Everyday coding</h3><p>Features, bug fixes, tests, wiring up an API.</p><div class="m">Sonnet 5.5 · GPT mini · Gemini Flash</div></div>
+      <div class="tier"><span class="tag" style="background:#f2eafd;color:#6b3fb0">◆ strong</span><h3>Hard problems</h3><p>Design, large refactors, concurrency, security, reviews, and retries after a failure.</p><div class="m">Opus 5.5 · GPT flagship · Gemini Pro</div></div>
+    </div>
+
+    <div class="costcard">
+      <div>
+        <div class="big" id="saving">66% less</div>
+        <p class="fine" style="font-size:15px">An example, not a benchmark: 100 tasks (50 lookups, 35 everyday changes, 15 hard problems) at Claude list prices, compared with running all of them on Opus.</p>
+      </div>
+      <div>
+        <div class="bars" id="bars"></div>
+        <p class="fine">Assumes 40k input and 2k output tokens per task. Prices per million tokens: Haiku 5.5 $0.10 / $0.50, Sonnet 5.5 $2 / $10, Opus 5.5 $4 / $20. Your numbers will differ. <code>/cost</code> shows your actual spend and savings.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="features" style="background:var(--bg2);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+  <div class="wrap">
+    <span class="eyebrow">Features</span>
+    <h2>Everything you expect from a coding agent.</h2>
+    <p class="lede">Plus a few things that come from working with many models at once.</p>
+    <div class="ptabs" role="tablist" aria-label="Feature groups"></div>
+    <div class="panel" id="panel"></div>
+  </div>
+</section>
+
+<section id="agents">
+  <div class="wrap">
+    <span class="eyebrow">Two ways to use it</span>
+    <h2>On its own, or inside the agent you already use.</h2>
+    <div class="split">
+      <div class="tile light">
+        <h3>In your terminal</h3>
+        <p>Run <code>cairn</code> in a project. It reads AGENTS.md and CLAUDE.md, asks before editing, and shows a diff for every change.</p>
+        <a class="arrow" href="https://github.com/codingsushi79/cairn#using-it">How it works <span>→</span></a>
+<pre class="mono"><span style="color:var(--mute)">$</span> cd my-project
+<span style="color:var(--mute)">$</span> cairn
+<span style="color:var(--mute)">$</span> cairn -p "why is CI failing?" &lt; ci.log</pre>
+      </div>
+      <div class="tile dark">
+        <h3>From Claude Code, Codex and others</h3>
+        <p>One command adds cairn as an MCP server. Your main agent can then hand searches, small edits and summaries to cheaper models through cairn.</p>
+        <a class="arrow" href="https://github.com/codingsushi79/cairn#use-cairn-from-other-agents">Set it up <span>→</span></a>
+<pre class="mono"><span style="color:#6f767a">$</span> cairn integrate
+  <span style="color:var(--ok)">✓</span> claude    Claude Code (user scope)
+  <span style="color:var(--ok)">✓</span> codex     ~/.codex/config.toml
+<span style="color:#6f767a">tools: spawn_agent · ask_model · route</span></pre>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap trust">
+    <div>
+      <span class="eyebrow">Control</span>
+      <h2>Nothing changes without you seeing it.</h2>
+      <p class="lede">cairn asks before it edits a file or runs a command that changes something. You can allow a kind of action for the rest of a session, switch to plan mode, or undo any change.</p>
+    </div>
+    <div class="badges">
+      <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z"/><path d="M9 12l2 2 4-4"/></svg><div><b>Approvals</b><span>Diffs before edits, commands before they run.</span></div></div>
+      <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1015-6.7L21 8"/><path d="M21 3v5h-5"/></svg><div><b>Undo and rewind</b><span>Roll back files and the conversation together.</span></div></div>
+      <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 018 0v3"/></svg><div><b>Trusted projects only</b><span>A repo's hooks and MCP servers wait for <code>/trust</code>.</span></div></div>
+      <div class="badge"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg><div><b>Open source</b><span>MIT licensed. Releases are checksummed.</span></div></div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0">
+  <div class="wrap">
+    <div class="closing">
+      <svg class="stack" viewBox="0 0 32 32" aria-hidden="true"><use href="#logo"/></svg>
+      <h2>Try it on your next task.</h2>
+      <p>Install takes a few seconds. Bring an API key, a local model, or the Claude CLI you already have.</p>
+      <div class="install">
+        <div class="tabs" role="tablist" aria-label="Install method"></div>
+        <div class="cmd"><pre class="cmd-text"></pre><button class="copy" type="button">Copy</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <div class="fgrid">
+      <div>
+        <a class="brand" href="#top"><svg width="26" height="26"><use href="#logo"/></svg>cairn</a>
+        <p class="about">A terminal coding agent that uses the right model for each task.</p>
+      </div>
+      <div><h4>Product</h4><ul><li><a href="#install">Install</a></li><li><a href="#routing">Routing</a></li><li><a href="#features">Features</a></li><li><a href="https://github.com/codingsushi79/cairn/releases">Releases</a></li></ul></div>
+      <div><h4>Docs</h4><ul><li><a href="https://github.com/codingsushi79/cairn#readme">Getting started</a></li><li><a href="https://github.com/codingsushi79/cairn#mcp-servers">MCP servers</a></li><li><a href="https://github.com/codingsushi79/cairn#hooks">Hooks</a></li><li><a href="https://github.com/codingsushi79/cairn#config">Config</a></li></ul></div>
+      <div><h4>Project</h4><ul><li><a href="https://github.com/codingsushi79/cairn">GitHub</a></li><li><a href="https://github.com/codingsushi79/cairn/issues">Issues</a></li><li><a href="https://github.com/codingsushi79/cairn/blob/main/LICENSE">License</a></li></ul></div>
+    </div>
+    <div class="legal"><span>MIT License</span><span>Not affiliated with Anthropic, OpenAI or Google.</span></div>
+  </div>
+</footer>
+
+<script>
+{
+const installs = [
+  {id:'curl', label:'curl', cmd:'curl -fsSL https://raw.githubusercontent.com/codingsushi79/cairn/main/install.sh | sh'},
+  {id:'go', label:'go install', cmd:'go install github.com/codingsushi79/cairn@latest'},
+  {id:'source', label:'from source', cmd:'git clone https://github.com/codingsushi79/cairn && cd cairn && go build -o ~/.local/bin/cairn .'},
+];
+let current = installs[0];
+try { current = installs.find(i => i.id === localStorage.getItem('cairn-install')) || current; } catch (e) {}
+const boxes = [...document.querySelectorAll('.install')];
+function render() {
+  for (const box of boxes) {
+    box.querySelector('.tabs').innerHTML = installs.map(i => `<button type="button" role="tab" data-id="${i.id}" aria-selected="${i.id === current.id}">${i.label}</button>`).join('');
+    box.querySelector('.cmd-text').textContent = current.cmd;
+  }
+}
+for (const box of boxes) {
+  box.querySelector('.tabs').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    current = installs.find(i => i.id === b.dataset.id);
+    try { localStorage.setItem('cairn-install', current.id); } catch (e) {}
+    render();
+  });
+  const btn = box.querySelector('.copy');
+  btn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(current.cmd); btn.textContent = 'Copied'; btn.classList.add('done'); }
+    catch (e) { const r = document.createRange(); r.selectNodeContents(box.querySelector('.cmd-text')); getSelection().removeAllRanges(); getSelection().addRange(r); btn.textContent = 'Selected'; }
+    setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1600);
+  });
+}
+render();
+
+// Cost example: 100 tasks at 40k in / 2k out.
+const cost = (n, inp, out) => n * (40000 * inp + 2000 * out) / 1e6;
+const parts = [
+  {label:'50 fast', v:cost(50, 0.10, 0.50), c:'var(--t-fast)'},
+  {label:'35 balanced', v:cost(35, 2, 10), c:'var(--t-bal)'},
+  {label:'15 strong', v:cost(15, 4, 20), c:'var(--t-strong)'},
+];
+const routed = parts.reduce((a, p) => a + p.v, 0), all = cost(100, 4, 20);
+document.getElementById('bars').innerHTML = `
+  <div class="row"><span>All on Opus</span><div class="track"><i style="width:100%;background:#c9c5ba"></i></div><b>$${all.toFixed(2)}</b></div>
+  <div class="row"><span>With cairn</span><div class="track">${parts.map(p => `<i title="${p.label}: $${p.v.toFixed(2)}" style="width:${(p.v / all * 100).toFixed(2)}%;background:${p.c}"></i>`).join('')}</div><b>$${routed.toFixed(2)}</b></div>
+  <div class="legend">${parts.map(p => `<span style="color:${p.c}">■</span> ${p.label} $${p.v.toFixed(2)}`).join(' &nbsp;·&nbsp; ')}</div>`;
+document.getElementById('saving').textContent = Math.round((1 - routed / all) * 100) + '% less';
+
+const groups = [
+  {name:'Working', items:[
+    ['Full-screen or inline', 'The conversation scrolls above the input box, with a side panel for routing, spend, todos and changed files. Prefer normal scrollback? Run <code>cairn --inline</code>.'],
+    ['Subagents', 'The main agent hands searches to a cheap read-only explore agent and runs several at once, which keeps its own context small. Write your own agents as markdown files.', '<span class="c">---</span>\n<span class="y">name:</span> migration-checker\n<span class="y">tools:</span> read_file, grep, bash\n<span class="y">tier:</span> strong\n<span class="c">---</span>\nReview SQL migrations for long locks…'],
+    ['Images', 'Paste a screenshot with ctrl+v, drag an image file in, or mention it with <code>@</code>. Works with Claude, GPT and Gemini.'],
+    ['Long sessions', 'When the context fills up, the fast model writes a summary. Sessions are saved, and <code>/resume</code> picks any of them back up.'],
+  ]},
+  {name:'Safety', items:[
+    ['Rewind', 'Press esc twice to go back to before any message. Roll back the conversation, or the conversation and every file cairn touched since then.'],
+    ['Spending limits', 'Set <code>/budget 2</code> for a session or a daily cap in config. Near the limit, hard tasks drop to the balanced tier. At the limit, cairn stops.'],
+    ['Plan mode', 'Shift+tab switches to plan mode: cairn can read and search but can\'t edit or run anything until you approve a plan.'],
+    ['Hooks', 'Run a formatter after each edit or the tests after each turn. If a hook fails, the model sees the output and fixes it.', '<span class="y">"hooks"</span>: [\n  {<span class="y">"on"</span>: "after_edit", <span class="y">"match"</span>: "*.go",\n   <span class="y">"run"</span>: "gofmt -w {file}"},\n  {<span class="y">"on"</span>: "after_turn", <span class="y">"run"</span>: "go test ./..."}\n]'],
+  ]},
+  {name:'More models', items:[
+    ['Parallel attempts', 'Give the same task to two or three models at once, each in its own git worktree. Compare what each changed and what it cost, then apply the best one.', '<span class="c">›</span> /parallel 3 add rate limiting\n  attempt 1  fast      2 files +38 -4  $0.004\n  attempt 2  balanced  3 files +61 -9  $0.09\n  attempt 3  strong    3 files +57 -6  $0.31'],
+    ['MCP servers', 'Connect GitHub, databases, browsers or anything else with an MCP server, over stdio or HTTP. Tools run after you approve them.'],
+    ['Local models', 'Ollama, LM Studio, llama.cpp and vLLM are found automatically. Turn on <code>local_first</code> to send fast-tier work to your own machine.'],
+    ['AI CLIs as backends', 'No API key? cairn can drive the Claude, Codex or Gemini CLI you already pay for. With the Claude CLI it still picks Haiku, Sonnet or Opus per task.'],
+  ]},
+];
+const ptabs = document.querySelector('.ptabs'), panel = document.getElementById('panel');
+let g = 0;
+function renderPanel() {
+  ptabs.innerHTML = groups.map((x, i) => `<button type="button" role="tab" data-i="${i}" aria-selected="${i === g}"><span>0${i + 1}</span>${x.name}</button>`).join('');
+  panel.innerHTML = groups[g].items.map(([h, p, code], i) => `<div class="feat"><span class="n">0${g + 1}.${i + 1}</span><h3>${h}</h3><p>${p}</p>${code ? `<pre>${code}</pre>` : ''}</div>`).join('');
+}
+ptabs.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { g = +b.dataset.i; renderPanel(); } });
+renderPanel();
+}
+</script>
+</body>
+</html>

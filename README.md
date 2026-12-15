@@ -1,0 +1,185 @@
+# cairn
+
+A coding agent for your terminal that works with any model: Claude, GPT, Gemini, local models through Ollama or LM Studio, or AI CLIs you already have installed (Claude Code, Codex, Gemini CLI and others).
+
+Each message goes to the cheapest model that can handle it. Lookups and small edits go to a small model, normal coding work goes to a mid-size one, and hard problems go to the largest. `/cost` shows what you spent and what the same work would have cost on the largest model.
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/codingsushi79/cairn/main/install.sh | sh
+```
+
+This installs one binary to `~/.local/bin` and checks it against the release checksums. With Go installed you can also run `go install github.com/codingsushi79/cairn@latest`. Update later with `cairn update`.
+
+Then give it at least one model and start it in a project:
+
+```sh
+export ANTHROPIC_API_KEY=...   # or: ant auth login
+export OPENAI_API_KEY=...      # also GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY,
+                               # DEEPSEEK_API_KEY, XAI_API_KEY, MISTRAL_API_KEY, ...
+ollama serve                   # local models; LM Studio on :1234 also works
+cd my-project && cairn
+```
+
+If you only have the `claude` CLI, that works too: cairn uses Haiku, Sonnet and Opus through it.
+
+## How it picks a model
+
+Every message is scored locally with simple rules, with no extra model call:
+
+| Tier | Typical work | With Anthropic |
+|---|---|---|
+| fast | questions, lookups, renames, small edits, search subagents, summaries | `claude-haiku-5-5` |
+| balanced | features, bug fixes, tests | `claude-sonnet-5-5` |
+| strong | design work, refactors, concurrency, stack traces, reviews, retries | `claude-opus-5-5` |
+
+- The model stays the same for a whole turn, so prompt caching keeps working.
+- Replies like "yes, do it" stay on the same tier.
+- "Still broken", or a turn with several failed tool calls, moves the next turn up a tier.
+- cairn also learns per project: if a kind of task keeps needing a retry on one tier, it starts on the next one up. `/router` shows this history.
+
+You can always choose yourself: `cairn --model strong`, `/model openai/gpt-5.5`, `/model ollama/qwen3-coder:30b`, `/model auto`.
+
+## Using it
+
+The interface takes the whole terminal. The conversation scrolls above the input box. On wide terminals a side panel shows routing, spend, running agents, todos and changed files (toggle it with `ctrl+t`). Run `cairn --inline` to print into normal scrollback instead.
+
+| Key | |
+|---|---|
+| `enter` | send (queues if cairn is busy) |
+| `alt+enter`, `ctrl+j` | new line |
+| `esc` | stop the current turn |
+| `esc esc` | rewind to an earlier message |
+| `shift+tab` | switch between ask, accept edits and plan mode |
+| `ctrl+v` | paste an image from the clipboard |
+| `pgup`/`pgdn`, mouse wheel | scroll |
+| `ctrl+t` | side panel |
+
+Type `@path` to attach a file (images work too) and `!command` to run a shell command and share its output.
+
+Commands: `/model /models /router /mode /agents /agent /cost /budget /compact /clear /undo /rewind /resume /changes /parallel /image /mcp /trust /copy /export /panel /mouse /integrate /init /doctor /refresh /help`.
+
+### Undo and rewind
+
+- `/undo` reverts cairn's last file change.
+- `/rewind` (or `esc esc`) goes back to before any earlier message. You can roll back the conversation only, or the conversation and every file cairn changed since then. Your old prompt goes back into the input box so you can edit it.
+- `/resume` picks up any saved session. `cairn -c` continues the last one in the current directory.
+
+### Spending limits
+
+```
+/budget 2        # stop this session at $2
+/budget off
+```
+
+Above 80% of a limit, hard tasks use the balanced tier instead of strong. At 100%, cairn stops and tells you. A daily limit across all sessions goes in the config (`"budget": {"daily": 10}`).
+
+### Trying a task several ways
+
+```
+/parallel fix the flaky login test             # balanced and strong side by side
+/parallel 3 add rate limiting to the API       # fast, balanced and strong
+/parallel openai/gpt-5.5,anthropic/claude-opus-5-5 port this to TypeScript
+```
+
+Each attempt runs in its own git worktree, starting from your current files, including uncommitted changes. When they finish, you see what each one changed and what it cost, and choose one to apply to your working tree, or keep them all as branches. An applied attempt can be undone like any other change.
+
+### Agents
+
+Built in: `explore` (fast and read-only, for searching), `general` (balanced, all tools) and `reviewer` (strong, reads and runs tests). The main agent hands work to them and can run several at once.
+
+Create your own with `/agent new reviews SQL migrations for locking problems`, or write a markdown file in `.cairn/agents/` or `~/.config/cairn/agents/`. Files in `.claude/agents/` also work.
+
+```markdown
+---
+name: test-writer
+description: Writes focused unit tests for a module
+tools: read_file, grep, glob, write_file, edit_file, bash
+tier: balanced          # fast | balanced | strong, or model: provider/model
+---
+You write unit tests. Read the module first, match the existing test style...
+```
+
+## MCP servers
+
+cairn's agents can use tools from MCP servers. Add them to `~/.config/cairn/config.json`:
+
+```json
+{
+  "mcp_servers": {
+    "github": { "command": "github-mcp-server", "args": ["stdio"], "env": { "GITHUB_TOKEN": "$GITHUB_TOKEN" } },
+    "docs":   { "url": "https://example.com/mcp", "headers": { "Authorization": "Bearer $DOCS_TOKEN" } }
+  }
+}
+```
+
+Stdio and streamable HTTP servers are supported. cairn asks before running a server's tools, unless the server marks a tool read-only or you set `"trusted": true`. A project's own `.mcp.json` or `.cairn/config.json` servers start only after you run `/trust` in that project.
+
+## Hooks
+
+Run commands after edits or turns. A failing hook's output goes back to the model so it can fix the problem.
+
+```json
+{
+  "hooks": [
+    { "on": "after_edit", "match": "*.go", "run": "gofmt -w {file}" },
+    { "on": "after_edit", "match": "*.ts", "run": "npx prettier --write {file}" },
+    { "on": "after_turn", "run": "go test ./...", "timeout": 300 }
+  ]
+}
+```
+
+`after_turn` hooks run only when the turn changed files. Like MCP servers, hooks defined inside a project need `/trust`.
+
+## Use cairn from other agents
+
+```sh
+cairn integrate            # Claude Code, Codex, Gemini CLI, Cursor, opencode (whichever you have)
+cairn integrate codex      # just one
+cairn integrate --status   # or --remove
+```
+
+This adds cairn as an MCP server to those tools, keeping their other settings (a `.bak` copy is written first). They get three tools:
+
+- `spawn_agent` runs a cairn agent on a suitable model and returns its report. Several can run at once.
+- `ask_model` sends one prompt, with no tools, to a cheap model: summaries, drafts, classification.
+- `route` shows which model cairn would use for a task.
+
+Agents started this way can edit files and run read-only commands. Other commands are refused and reported back to the calling agent. Set `CAIRN_MCP_MODE=plan` or `yolo` to change that.
+
+## Scripts and CI
+
+```sh
+cairn -p "summarize this failure" < ci.log
+cairn -p "add tests for parser.go" --mode auto-edit
+```
+
+## Config
+
+`~/.config/cairn/config.json`, plus `.cairn/config.json` in a project. `cairn init` writes a starting file.
+
+```json
+{
+  "model": "auto",
+  "permission_mode": "ask",
+  "routing": { "prefer": ["anthropic", "openai"], "local_first": true, "strong": "anthropic/claude-opus-5-5" },
+  "budget": { "session": 5, "daily": 20 },
+  "providers": { "gpu-box": { "type": "openai", "base_url": "http://gpu-box:8000/v1", "local": true } },
+  "models": [ { "provider": "gpu-box", "model": "qwen3-coder", "tier": 1 } ]
+}
+```
+
+## Development
+
+```sh
+go test ./...
+go build -o cairn .
+./scripts/release.sh 0.2.0   # dist/ archives; pushing a v* tag does this in CI and publishes a release
+```
+
+The website is `site/index.html`, a single static file.
+
+## License
+
+MIT
