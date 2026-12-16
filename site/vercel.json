@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/install.sh", "destination": "https://raw.githubusercontent.com/codingsushi79/cairn/main/install.sh" }
+  ],
+  "headers": [
+    { "source": "/install.sh", "headers": [{ "key": "Content-Type", "value": "text/x-shellscript; charset=utf-8" }, { "key": "Cache-Control", "value": "public, max-age=300" }] }
+  ]
+}

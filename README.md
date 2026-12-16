@@ -4,12 +4,12 @@ A coding agent for your terminal that works with any model: Claude, GPT, Gemini,
 
 Each message goes to the cheapest model that can handle it. Lookups and small edits go to a small model, normal coding work goes to a mid-size one, and hard problems go to the largest. `/cost` shows what you spent and what the same work would have cost on the largest model.
 
-Website: https://cairn-cli.vercel.app
+Website: https://cairn.sushii.dev
 
 ## Install
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/codingsushi79/cairn/main/install.sh | sh
+curl -fsSL https://cairn.sushii.dev/install.sh | sh
 ```
 
 This installs one binary to `~/.local/bin` and checks it against the release checksums. With Go installed you can also run `go install github.com/codingsushi79/cairn@latest`. Update later with `cairn update`.
@@ -156,6 +156,20 @@ Agents started this way can edit files and run read-only commands. Other command
 cairn -p "summarize this failure" < ci.log
 cairn -p "add tests for parser.go" --mode auto-edit
 ```
+
+## Desktop app (beta)
+
+`desktop/` is a desktop version of cairn: the same agent, routing, permissions and sessions, in a window instead of a terminal. It has:
+
+- a sidebar with your projects and past chats
+- the conversation, with each message's routing line, tool calls, diffs and permission prompts
+- a side panel (⌘.) with routing, spend, todos and changed files
+
+Commands pop up above the input as you type `/`, and `@` completes file names. You can paste or drop images. Chats are saved in the same place as the CLI's, so `cairn -c` and the app share history.
+
+Build it on macOS with `scripts/desktop.sh 0.3.0-beta.1`, which writes `dist/Cairn.app` (universal) and a zip. The app is signed ad hoc, not notarized, so a downloaded copy needs right-click → Open the first time. Linux builds need `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` and are untested.
+
+An app opened from the Finder doesn't get your shell's environment. To find your API keys and installed CLIs, the app reads `PATH` and any unset variables from your login shell when it starts; set `CAIRN_NO_SHELL_ENV=1` to turn that off. Page errors are logged to `~/.local/share/cairn/desktop.log`.
 
 ## Config
 

@@ -1,5 +1,5 @@
 #!/bin/sh
-# cairn installer: curl -fsSL https://raw.githubusercontent.com/codingsushi79/cairn/main/install.sh | sh
+# cairn installer: curl -fsSL https://cairn.sushii.dev/install.sh | sh
 #
 # Downloads the latest release binary for this OS/arch into ~/.local/bin
 # (or $CAIRN_INSTALL_DIR). Falls back to `go install` when no release

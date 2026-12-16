@@ -63,7 +63,7 @@ func (s *Session) LoadFile(path string) error {
 	if err := json.Unmarshal(b, &saved); err != nil {
 		return err
 	}
-	s.ID, s.Created, s.Messages, s.Title, s.Pending = saved.ID, saved.Created, saved.Messages, saved.Title, saved.Pending
+	s.ID, s.Created, s.Updated, s.Messages, s.Title, s.Pending = saved.ID, saved.Created, saved.Updated, saved.Messages, saved.Title, saved.Pending
 	s.Checkpoints = saved.Checkpoints
 	for i := range s.Checkpoints {
 		s.Checkpoints[i].Undo = -1

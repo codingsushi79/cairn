@@ -18,3 +18,12 @@ jobs:
           go-version-file: go.mod
       - run: go vet ./...
       - run: go test ./...
+  desktop:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: scripts/desktop.sh 0.0.0-ci
+      - run: test -x dist/Cairn.app/Contents/MacOS/Cairn && lipo -info dist/Cairn.app/Contents/MacOS/Cairn
