@@ -117,9 +117,73 @@ nav .wrap{display:flex;align-items:center;gap:28px;height:68px}
 .lift:hover{transform:translateY(-3px);box-shadow:0 18px 40px -22px rgb(20 25 30/.35);border-color:#d6d2c8}
 nav{transition:box-shadow .25s}
 nav.scrolled{box-shadow:0 6px 24px -18px rgb(20 25 30/.5)}
+/* desktop app */
+.desk{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(36px,5vw,72px);align-items:center}
+@media(max-width:980px){.desk{grid-template-columns:minmax(0,1fr)}}
+.beta{display:inline-block;margin-left:8px;padding:3px 8px;border-radius:999px;background:var(--lichen);color:var(--ink);font:600 11px/1 Inter,sans-serif;letter-spacing:.02em;vertical-align:2px;text-transform:none}
+.dl{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;margin-top:32px}
+.dl .btn svg{width:18px;height:18px}
+.dl .btn{transition:background .15s,transform .15s}
+.dl .btn:hover{transform:translateY(-1px)}
+.dl .meta{color:var(--mute);font-size:14px;line-height:1.45}
+.dl .meta a{color:var(--ink2)}
+.facts{list-style:none;padding:0;margin:28px 0 0;display:grid;gap:10px;color:var(--ink2);font-size:15px}
+.facts li{display:flex;gap:10px;align-items:flex-start}
+.facts svg{flex:none;width:18px;height:18px;margin-top:3px;color:var(--accent)}
+.gate{margin-top:24px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-size:14px;color:var(--ink2)}
+.gate summary{cursor:pointer;padding:12px 16px;font-weight:600;color:var(--ink);list-style:none;display:flex;align-items:center;gap:10px}
+.gate summary::-webkit-details-marker{display:none}
+.gate summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translateY(-2px);transition:transform .2s}
+.gate[open] summary::after{transform:rotate(225deg)}
+.gate .gbody{padding:0 16px 16px;display:grid;gap:10px}
+.gate ol{margin:0;padding-left:20px;display:grid;gap:4px}
+.gate pre{margin:0;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;font-size:12.5px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+.mac{border-radius:14px;background:#fcfbf8;border:1px solid #dcd8cf;box-shadow:0 30px 60px -22px rgba(18,20,23,.3),0 12px 24px -12px rgba(18,20,23,.16);overflow:hidden;display:grid;grid-template-columns:196px minmax(0,1fr);height:470px;font:13px/1.45 Inter,system-ui,sans-serif;color:#1b1e22;text-align:left}
+.mac code{background:none;border:0;padding:0;font-size:12px;color:#3a3f45}
+.mac .sb{background:#f2f0eb;border-right:1px solid #e6e2d9;padding:14px 10px;display:flex;flex-direction:column;gap:1px}
+.mac .tl{display:flex;gap:7px;padding:0 4px 16px}
+.mac .tl i{width:11px;height:11px;border-radius:50%;background:#ff5f57}
+.mac .tl i:nth-child(2){background:#febc2e}.mac .tl i:nth-child(3){background:#28c840}
+.mac .sbi{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;color:#3a3f45}
+.mac .sbi svg{width:14px;height:14px;color:#6a7076}
+.mac .sbi kbd{margin-left:auto;font:11px Inter,sans-serif;color:#9a9fa4}
+.mac .proj{margin:10px 0 4px;padding:8px 10px;border:1px solid #e3dfd6;border-radius:9px;background:#fbfaf7;display:flex;flex-direction:column;line-height:1.3}
+.mac .proj b{font-weight:600}
+.mac .proj span{font:11px "JetBrains Mono",monospace;color:#7a8085}
+.mac .grp{font-size:11px;font-weight:600;color:#8a8f94;padding:12px 8px 4px}
+.mac .chat{padding:6px 8px;border-radius:7px;color:#3a3f45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:7px}
+.mac .chat.on{background:#e6e3da;color:#121417;font-weight:500}
+.mac .live{width:6px;height:6px;border-radius:50%;background:#7a9a12;flex:none;animation:mpulse 1.6s ease-in-out infinite}
+@keyframes mpulse{50%{opacity:.3}}
+.mac .mn{display:flex;flex-direction:column;min-width:0}
+.mac .top{height:46px;border-bottom:1px solid #ece9e2;display:flex;align-items:center;padding:0 16px;gap:10px;font-weight:600;flex:none}
+.mac .top .chip{margin-left:auto;font:500 11px "JetBrains Mono",monospace;color:#4f6410;background:#eef2d6;border-radius:999px;padding:3px 9px;white-space:nowrap}
+.mac .conv{flex:1;padding:18px 22px 10px;display:flex;flex-direction:column;gap:11px;overflow:hidden}
+.mac .ub{align-self:flex-end;background:#efede7;border-radius:14px 14px 4px 14px;padding:8px 12px;max-width:82%}
+.mac .route{font:11px "JetBrains Mono",monospace;color:#7a8085;display:flex;gap:6px;align-items:center}
+.mac .route b{color:#8b55cf;font-weight:500}
+.mac .steps{border:1px solid #ece9e2;border-radius:10px;overflow:hidden;background:#fff}
+.mac .st{display:flex;align-items:center;gap:8px;padding:7px 11px;border-top:1px solid #f1efea;font-size:12.5px;white-space:nowrap}
+.mac .st:first-child{border-top:0}
+.mac .st svg{width:14px;height:14px;color:#6a7076;flex:none}
+.mac .st b{font-weight:600;flex:none}
+.mac .st code{overflow:hidden;text-overflow:ellipsis}
+.mac .st .r{margin-left:auto;font:11px "JetBrains Mono",monospace;color:#7a8085;flex:none}
+.mac .st .pa{color:#2f8a46}.mac .st .pd{color:#c2473b}
+.mac .st .ok{color:#2f8a46}
+.mac .ans{color:#2a2e33}
+.mac .cmp{margin:0 16px 14px;border:1px solid #e3dfd6;border-radius:14px;background:#fff;padding:9px 10px 9px 14px;display:flex;align-items:center;gap:8px;color:#9a9fa4;box-shadow:0 6px 16px -10px rgba(0,0,0,.2);flex:none}
+.mac .cmp .ph{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mac .pill{font-size:11.5px;border:1px solid #e6e2d9;border-radius:999px;padding:2px 9px;color:#3a3f45;white-space:nowrap}
+.mac .snd{width:26px;height:26px;border-radius:50%;background:#121417;display:grid;place-items:center;color:#fff;flex:none}
+.mac .snd svg{width:13px;height:13px}
+.js .mac .seq{opacity:0;transform:translateY(8px);transition:opacity .5s cubic-bezier(.2,.7,.2,1),transform .5s cubic-bezier(.2,.7,.2,1);transition-delay:calc(var(--s) * 420ms + 400ms)}
+.js .mac.in .seq{opacity:1;transform:none}
+@media(max-width:640px){.mac{grid-template-columns:minmax(0,1fr);height:auto}.mac .sb{display:none}.mac .pill.m{display:none}}
 @media(prefers-reduced-motion:reduce){
   .cur,.shot::before{animation:none}html{scroll-behavior:auto}
-  .js [data-r],.js .term .ln,.js .hero h1 .hw,.js .hero .lede,.js .hero .install,.js .hero .small,.js .track i{opacity:1!important;transform:none!important;filter:none!important;animation:none!important;transition:none!important}
+  .js [data-r],.js .mac .seq,.mac .live,.js .term .ln,.js .hero h1 .hw,.js .hero .lede,.js .hero .install,.js .hero .small,.js .track i{opacity:1!important;transform:none!important;filter:none!important;animation:none!important;transition:none!important}
   .marquee .belt{animation:none!important;flex-wrap:wrap;justify-content:center;width:auto}
   .marquee .belt+.belt{display:none}
 }
@@ -243,7 +307,7 @@ footer{padding:64px 0 40px}
   </defs>
 </svg>
 
-<div class="announce">New in 0.2: parallel attempts in git worktrees, MCP servers, rewind and spending limits.<a href="https://github.com/codingsushi79/cairn/releases">Release notes →</a></div>
+<div class="announce">New: cairn for Mac, in beta.<a href="#desktop">Download →</a></div>
 
 <nav>
   <div class="wrap">
@@ -252,6 +316,7 @@ footer{padding:64px 0 40px}
       <a href="#routing">Routing</a>
       <a href="#features">Features</a>
       <a href="#agents">Other agents</a>
+      <a href="#desktop">Desktop</a>
       <a href="https://github.com/codingsushi79/cairn#readme">Docs</a>
     </div>
     <div class="navr">
@@ -403,6 +468,67 @@ refresh_test.go     <span class="g">+41</span> <span class="w">-0</span>
   </div>
 </section>
 
+<section id="desktop">
+  <div class="wrap desk">
+    <div data-r>
+      <span class="eyebrow">Desktop app <span class="beta">Beta</span></span>
+      <h2>cairn, in a window.</h2>
+      <p class="lede">The same agent for people who'd rather not live in a terminal. Chats in a sidebar, diffs and commands you approve with a click, and the cost of every turn in view.</p>
+      <div class="dl">
+        <a class="btn btn-dark" href="https://github.com/codingsushi79/cairn/releases/download/v0.3.0-beta.2/Cairn-0.3.0-beta.2-macos.zip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>Download for Mac</a>
+        <span class="meta">v0.3.0-beta.2 · 21 MB<br><a href="https://github.com/codingsushi79/cairn/releases/tag/v0.3.0-beta.2">Release notes</a></span>
+      </div>
+      <ul class="facts">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>Same routing, tools and permissions as the CLI, using your existing config and API keys.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>One app for Apple silicon and Intel. Needs macOS 13 or later.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span>A beta: expect rough edges, and please <a href="https://github.com/codingsushi79/cairn/issues">report what breaks</a>.</span></li>
+      </ul>
+      <details class="gate">
+        <summary>macOS says it can't open Cairn?</summary>
+        <div class="gbody">
+          <p>The beta isn't notarized by Apple yet, so macOS blocks it the first time.</p>
+          <ol>
+            <li>Unzip it and move Cairn to Applications, then open it once.</li>
+            <li>Open System Settings → Privacy &amp; Security.</li>
+            <li>Scroll down and click Open Anyway next to Cairn.</li>
+          </ol>
+          <p>Or clear the download flag in Terminal:</p>
+          <pre>xattr -dr com.apple.quarantine /Applications/Cairn.app</pre>
+        </div>
+      </details>
+    </div>
+    <div class="mac" data-r style="--d:1" aria-label="The cairn desktop app fixing a bug" role="img">
+      <div class="sb">
+        <div class="tl"><i></i><i></i><i></i></div>
+        <div class="sbi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg>New chat</div>
+        <div class="sbi"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>Search<kbd>⌘K</kbd></div>
+        <div class="proj"><b>api</b><span>⎇ main</span></div>
+        <div class="grp">Today</div>
+        <div class="chat on"><i class="live"></i>Refresh race on two tabs</div>
+        <div class="chat">Where do we validate JWTs?</div>
+        <div class="grp">Yesterday</div>
+        <div class="chat">Add rate limit to /login</div>
+        <div class="chat">Explain the billing worker</div>
+      </div>
+      <div class="mn">
+        <div class="top">Refresh race on two tabs<span class="chip">$0.21 · 71% saved</span></div>
+        <div class="conv">
+          <div class="ub seq" style="--s:0">Refresh races when two tabs refresh at once. Fix it and add a regression test.</div>
+          <div class="route seq" style="--s:1">◆ <b>strong</b> · claude-opus-5-5 · hard task</div>
+          <div class="steps">
+            <div class="st seq" style="--s:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5"/></svg><b>Read</b><code>internal/auth/refresh.go</code><span class="r ok">✓</span></div>
+            <div class="st seq" style="--s:3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg><b>Edit</b><code>refresh.go</code><span class="r"><span class="pa">+14</span> <span class="pd">−3</span></span></div>
+            <div class="st seq" style="--s:4"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8z"/><path d="M14 3v5h5M12 12v6M9 15h6"/></svg><b>Write</b><code>refresh_test.go</code><span class="r"><span class="pa">+41</span></span></div>
+            <div class="st seq" style="--s:5"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg><b>Run</b><code>go test -race ./internal/auth/...</code><span class="r ok">ok 2.4s</span></div>
+          </div>
+          <p class="ans seq" style="--s:6">Two refreshes could rotate the same token. <code>RotateOnce</code> now reuses the result for a short window, and the new test runs 50 refreshes in parallel.</p>
+        </div>
+        <div class="cmp"><span class="ph">Reply…</span><span class="pill m">Ask</span><span class="pill">Auto</span><span class="snd"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <section style="padding-top:0">
   <div class="wrap trust">
     <div data-r>
@@ -440,7 +566,7 @@ refresh_test.go     <span class="g">+41</span> <span class="w">-0</span>
         <a class="brand" href="#top"><svg width="26" height="26"><use href="#logo"/></svg>cairn</a>
         <p class="about">A terminal coding agent that uses the right model for each task.</p>
       </div>
-      <div><h4>Product</h4><ul><li><a href="#install">Install</a></li><li><a href="#routing">Routing</a></li><li><a href="#features">Features</a></li><li><a href="https://github.com/codingsushi79/cairn/releases">Releases</a></li></ul></div>
+      <div><h4>Product</h4><ul><li><a href="#install">Install</a></li><li><a href="#desktop">Desktop app</a></li><li><a href="#routing">Routing</a></li><li><a href="#features">Features</a></li><li><a href="https://github.com/codingsushi79/cairn/releases">Releases</a></li></ul></div>
       <div><h4>Docs</h4><ul><li><a href="https://github.com/codingsushi79/cairn#readme">Getting started</a></li><li><a href="https://github.com/codingsushi79/cairn#mcp-servers">MCP servers</a></li><li><a href="https://github.com/codingsushi79/cairn#hooks">Hooks</a></li><li><a href="https://github.com/codingsushi79/cairn#config">Config</a></li></ul></div>
       <div><h4>Project</h4><ul><li><a href="https://github.com/codingsushi79/cairn">GitHub</a></li><li><a href="https://github.com/codingsushi79/cairn/issues">Issues</a></li><li><a href="https://github.com/codingsushi79/cairn/blob/main/LICENSE">License</a></li></ul></div>
     </div>

@@ -167,7 +167,9 @@ cairn -p "add tests for parser.go" --mode auto-edit
 
 Commands pop up above the input as you type `/`, and `@` completes file names. You can paste or drop images. Chats are saved in the same place as the CLI's, so `cairn -c` and the app share history.
 
-Build it on macOS with `scripts/desktop.sh 0.3.0-beta.1`, which writes `dist/Cairn.app` (universal) and a zip. The app is signed ad hoc, not notarized, so a downloaded copy needs right-click → Open the first time. Linux builds need `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` and are untested.
+Download it from [cairn.sushii.dev](https://cairn.sushii.dev/#desktop) or the [releases page](https://github.com/codingsushi79/cairn/releases) (macOS 13 or later, Apple silicon and Intel). The beta is signed ad hoc, not notarized, so macOS blocks it the first time: open System Settings → Privacy & Security and click Open Anyway, or run `xattr -dr com.apple.quarantine /Applications/Cairn.app`.
+
+To build it yourself on macOS, run `scripts/desktop.sh 0.3.0-beta.2`, which writes `dist/Cairn.app` (universal) and a zip. Linux builds need `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` and are untested.
 
 An app opened from the Finder doesn't get your shell's environment. To find your API keys and installed CLIs, the app reads `PATH` and any unset variables from your login shell when it starts; set `CAIRN_NO_SHELL_ENV=1` to turn that off. Page errors are logged to `~/.local/share/cairn/desktop.log`.
 
