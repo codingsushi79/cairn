@@ -150,16 +150,15 @@ func (m *Model) fullView() string {
 }
 
 func (m *Model) scrollHint(below, w int) string {
-	s := fmt.Sprintf(" ↓ %d more lines · pgdn or scroll · ctrl+end to follow ", below)
+	s := fmt.Sprintf(" %d more lines below · pgdn or scroll · ctrl+end to follow ", below)
 	pad := max(0, (w-lipgloss.Width(s))/2)
 	return strings.Repeat(" ", pad) + lipgloss.NewStyle().Foreground(cBg).Background(cAccent).Render(s)
 }
 
 func (m *Model) header() string {
-	logo := gradient("◆ cairn", [3]int{0xC9, 0xD9, 0x6B}, [3]int{0x7D, 0xD3, 0xFC})
-	left := " " + logo + " " + sFaint.Render(shortPath(m.s.Cwd))
+	left := " " + sAccent.Bold(true).Render("cairn") + sFaint.Render(" v"+Version) + "  " + sDim.Render(shortPath(m.s.Cwd))
 	if b := gitBranch(m.s.Cwd); b != "" {
-		left += sDim.Render("  ⎇ " + b)
+		left += sFaint.Render("  on ") + sDim.Render(b)
 	}
 	title := m.s.Title
 	if title == "" {
@@ -167,7 +166,7 @@ func (m *Model) header() string {
 	}
 	right := sFaint.Render(ansi.Truncate(title, max(10, m.width/3), "…"))
 	if !m.follow {
-		right = sYellow.Render("scrolled ↑ ") + right
+		right = sYellow.Render("scrolled  ") + right
 	}
 	gap := m.width - lipgloss.Width(left) - lipgloss.Width(right) - 1
 	if gap < 1 {
@@ -229,11 +228,11 @@ func (m *Model) sidePanel(h int) string {
 	tbl := m.s.Router.Table()
 	for _, t := range sortedTiers() {
 		if mi, ok := tbl[t]; ok {
-			name := mi.Model
+			ns := sDim
 			if m.dec != nil && m.dec.Model.ID == mi.ID {
-				name = "▸ " + name
+				ns = sBold
 			}
-			row(tierStyle(t).Render(t.String()), sDim.Render(ansi.Truncate(name, iw-12, "…")))
+			row(tierStyle(t).Render(t.String()), ns.Render(ansi.Truncate(mi.Model, iw-12, "…")))
 		}
 	}
 
@@ -305,11 +304,11 @@ func (m *Model) sidePanel(h int) string {
 func todoLine(t tools.Todo) string {
 	switch t.Status {
 	case "completed":
-		return sGreen.Render("☒ ") + sFaint.Strikethrough(true).Render(t.Content)
+		return sGreen.Render("[x] ") + sFaint.Strikethrough(true).Render(t.Content)
 	case "in_progress":
-		return sAccent.Render("◼ ") + sBold.Render(t.Content)
+		return sAccent.Render("[>] ") + sBold.Render(t.Content)
 	}
-	return sDim.Render("☐ " + t.Content)
+	return sDim.Render("[ ] " + t.Content)
 }
 
 var _ = config.TierFast

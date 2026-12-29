@@ -30,7 +30,7 @@ import (
 )
 
 // Version is set at build time: -ldflags "-X github.com/codingsushi79/cairn/internal/tui.Version=0.2.0"
-var Version = "0.2.0-dev"
+var Version = "0.4.0-dev"
 
 type activeTool struct {
 	id, label, agent string
@@ -106,8 +106,8 @@ type Model struct {
 
 	pick      *picker
 	permQueue []*agent.PermRequest
-	cpBlocks []int // transcript length at each checkpoint, for /rewind
-	lastEsc  time.Time
+	cpBlocks  []int // transcript length at each checkpoint, for /rewind
+	lastEsc   time.Time
 
 	// ExitSummary is printed by main after the program ends.
 	ExitSummary string
@@ -237,13 +237,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.submit(string(msg)), m.flushOut())
 	case shellDoneMsg:
 		out := strings.TrimRight(msg.out, "\n")
-		m.print(sDim.Render("  ⎿  ") + indentTail(clipLines(out, 30), "     "))
+		m.print(sFaint.Render("  │  ") + indentTail(clipLines(out, 30), "     "))
 		m.s.Pending += fmt.Sprintf("<shell command=%q>\n%s\n</shell>\n", msg.cmd, clipString(out, 20000))
 		m.busyLabel = ""
 	case asyncDoneMsg:
 		m.busyLabel = ""
 		if msg.err != nil {
-			m.print(sRed.Render("  ✗ " + msg.err.Error()))
+			m.print(sRed.Render("  error: " + msg.err.Error()))
 		} else if msg.text != "" {
 			m.print(msg.text)
 		}
@@ -645,7 +645,7 @@ func (m *Model) handleEvent(e agent.Event) tea.Cmd {
 	case agent.EvTurnStart:
 		m.dec = e.Decision
 		d := e.Decision
-		line := "  " + tierStyle(d.Tier).Render(d.Tier.Icon()+" "+d.Tier.String()) + sDim.Render(" · "+d.Model.ID)
+		line := "  " + tierStyle(d.Tier).Render(d.Tier.String()) + sDim.Render(" · "+d.Model.ID)
 		if d.Reason != "" {
 			line += sFaint.Render(" · " + d.Reason)
 		}
@@ -671,7 +671,7 @@ func (m *Model) handleEvent(e agent.Event) tea.Cmd {
 	case agent.EvExternal:
 		if e.Agent == "" {
 			m.flushLive(true)
-			line := sAccent.Render("  ⏺ ") + sBold.Render(e.Label)
+			line := "  " + sBold.Render(e.Label)
 			if e.Text != "" {
 				line += sDim.Render("  " + e.Text)
 			}
@@ -719,9 +719,9 @@ func (m *Model) handleEvent(e agent.Event) tea.Cmd {
 		}
 	case agent.EvHook:
 		if e.Text != "" {
-			m.print(sYellow.Render("  ⚠ hook failed ") + sDim.Render(e.Label) + "\n" + sFaint.Render(indentTail("     "+clipLines(e.Text, 8), "     ")))
+			m.print(sYellow.Render("  hook failed ") + sDim.Render(e.Label) + "\n" + sFaint.Render(indentTail("     "+clipLines(e.Text, 8), "     ")))
 		} else {
-			m.print(sFaint.Render("  ✓ hook " + e.Label))
+			m.print(sFaint.Render("  hook ok: " + e.Label))
 		}
 	case agent.EvTodos:
 		m.todos = e.Todos
@@ -738,7 +738,7 @@ func (m *Model) handleEvent(e agent.Event) tea.Cmd {
 		if e.Agent != "" {
 			prefix = e.Agent + ": "
 		}
-		m.print(sYellow.Render("  ⚠ " + prefix + e.Text))
+		m.print(sYellow.Render("  " + prefix + e.Text))
 	case agent.EvTurnEnd:
 		m.flushLive(true)
 		m.running = false
@@ -749,9 +749,9 @@ func (m *Model) handleEvent(e agent.Event) tea.Cmd {
 		}
 		if e.Err != nil {
 			if errors.Is(e.Err, context.Canceled) {
-				m.print(sYellow.Render("  ⎿  Interrupted") + sDim.Render(" · what should cairn do instead?"))
+				m.print(sYellow.Render("  Interrupted") + sDim.Render(" · what should cairn do instead?"))
 			} else {
-				m.print(sRed.Render("  ✗ " + e.Err.Error()))
+				m.print(sRed.Render("  error: " + e.Err.Error()))
 			}
 		}
 		if t := e.Turn; t != nil && t.Usage.InputTokens+t.Usage.OutputTokens+t.Usage.CacheReadTokens > 0 {
@@ -764,7 +764,7 @@ func (m *Model) handleEvent(e agent.Event) tea.Cmd {
 			if t.Cost > 0 {
 				parts = append(parts, fmtCost(t.Cost))
 			}
-			m.print(sFaint.Render("  ✓ " + strings.Join(parts, " · ")))
+			m.print(sFaint.Render("  " + strings.Join(parts, " · ")))
 		}
 		m.cancel = nil
 		if len(m.queue) > 0 {
@@ -828,7 +828,7 @@ func (m *Model) renderMarkdown(md string) string {
 	}
 	for i := range lines {
 		if i == 0 && !m.textStarted {
-			lines[i] = sAccent.Render("● ") + lines[i]
+			lines[i] = "  " + lines[i]
 		} else {
 			lines[i] = "  " + lines[i]
 		}
@@ -846,15 +846,15 @@ func stripANSI(s string) string { return ansiRE.ReplaceAllString(s, "") }
 
 func (m *Model) renderTool(e agent.Event, at *activeTool) string {
 	r := e.Result
-	dot := sGreen.Render("⏺")
+	nameStyle := sBold
 	if r.IsError {
-		dot = sRed.Render("⏺")
+		nameStyle = sRed.Bold(true)
 	}
 	name, args := e.Label, ""
 	if i := strings.Index(e.Label, "("); i > 0 && strings.HasSuffix(e.Label, ")") {
 		name, args = e.Label[:i], e.Label[i+1:len(e.Label)-1]
 	}
-	head := dot + " " + sBold.Render(name)
+	head := "  " + nameStyle.Render(name)
 	if args != "" {
 		head += sDim.Render("(") + args + sDim.Render(")")
 	}
@@ -869,10 +869,10 @@ func (m *Model) renderTool(e agent.Event, at *activeTool) string {
 		style = sRed
 	}
 	if name == "Todos" && len(m.todos) > 0 {
-		b.WriteString(sDim.Render("  ⎿  ") + renderTodos(m.todos, "     "))
+		b.WriteString(sFaint.Render("  │  ") + renderTodos(m.todos, "     "))
 		return b.String()
 	}
-	b.WriteString(sDim.Render("  ⎿  ") + style.Render(res))
+	b.WriteString(sFaint.Render("  │  ") + style.Render(res))
 	if r.Diff != "" && !r.IsError {
 		b.WriteString("\n" + renderDiff(r.Diff, 18, m.mdWidth+4))
 	}
@@ -888,11 +888,11 @@ func renderTodos(todos []tools.Todo, indent string) string {
 		var l string
 		switch t.Status {
 		case "completed":
-			l = sGreen.Render("☒ ") + sFaint.Strikethrough(true).Render(t.Content)
+			l = sGreen.Render("[x] ") + sFaint.Strikethrough(true).Render(t.Content)
 		case "in_progress":
-			l = sAccent.Render("◼ ") + sBold.Render(t.Content)
+			l = sAccent.Render("[>] ") + sBold.Render(t.Content)
 		default:
-			l = sDim.Render("☐ " + t.Content)
+			l = sDim.Render("[ ] " + t.Content)
 		}
 		if i > 0 {
 			l = indent + l
@@ -947,7 +947,7 @@ func (m *Model) liveSection(w int) string {
 	if s := m.live.String(); s != "" {
 		prefix := "  "
 		if !m.textStarted {
-			prefix = sAccent.Render("● ")
+			prefix = "  "
 		}
 		wrapped := lipgloss.NewStyle().Width(w - 2).Render(strings.TrimRight(s, "\n"))
 		lines := strings.Split(wrapped, "\n")
@@ -975,7 +975,7 @@ func (m *Model) liveSection(w int) string {
 		}
 		b.WriteString(line + "\n")
 		for _, s := range t.sub {
-			b.WriteString(sFaint.Render("  ⎿  "+truncate(s, w-8)) + "\n")
+			b.WriteString(sFaint.Render("  │  "+truncate(s, w-8)) + "\n")
 		}
 	}
 
@@ -999,7 +999,7 @@ func (m *Model) liveSection(w int) string {
 			status += "\n  " + sItalic.Render(truncate(t, w-6))
 		}
 		if len(m.todos) > 0 && hasOpenTodos(m.todos) && !(m.fullscreen && m.sideOn()) {
-			status += "\n  " + sDim.Render("⎿  ") + renderTodos(m.todos, "     ")
+			status += "\n  " + sFaint.Render("│  ") + renderTodos(m.todos, "     ")
 		}
 		b.WriteString(status + "\n")
 	} else if m.busyLabel != "" {
@@ -1015,7 +1015,7 @@ func (m *Model) bottomSection(w int) string {
 	var b strings.Builder
 	if len(m.queue) > 0 {
 		for _, q := range m.queue {
-			b.WriteString(sFaint.Render("  ⏳ queued: "+truncate(q, w-16)) + "\n")
+			b.WriteString(sFaint.Render("  queued: "+truncate(q, w-16)) + "\n")
 		}
 	}
 	if len(m.sugs) > 0 && (m.perm == nil || m.permFeedback) {
@@ -1037,7 +1037,7 @@ func (m *Model) bottomSection(w int) string {
 		box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(border).Width(w - 2)
 		prompt := sAccent.Render("› ")
 		if m.permFeedback {
-			prompt = sYellow.Render("✎ ")
+			prompt = sYellow.Render("› ")
 		}
 		in := m.input.View()
 		inLines := strings.Split(in, "\n")
@@ -1066,12 +1066,12 @@ func (m *Model) suggestionBox(w int) string {
 		label := lipgloss.NewStyle().Width(labelW).Render(ansi.Truncate(s.label, labelW-1, "…"))
 		desc := ansi.Truncate(s.desc, max(4, w-labelW-10), "…")
 		if i == m.sugSel {
-			lines = append(lines, sAccent.Bold(true).Render("▸ "+label)+sDim.Render(desc))
+			lines = append(lines, sAccent.Bold(true).Render("> "+label)+sDim.Render(desc))
 		} else {
 			lines = append(lines, "  "+sDim.Render(label)+sFaint.Render(desc))
 		}
 	}
-	lines = append(lines, sFaint.Render("  ↑↓ select · tab complete · enter run · esc close"))
+	lines = append(lines, sFaint.Render("  up/down select · tab complete · enter run · esc close"))
 	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cStone).Padding(0, 1).Width(w - 2).Render(strings.Join(lines, "\n"))
 }
 
@@ -1140,13 +1140,13 @@ func (m *Model) statusBar(w int) string {
 	var left string
 	switch m.s.Mode {
 	case "auto-edit":
-		left = sGreen.Render("⏵⏵ accept edits")
+		left = sGreen.Render("accept edits")
 	case "plan":
-		left = sBlue.Render("⏸ plan mode")
+		left = sBlue.Render("plan mode")
 	case "yolo":
-		left = sRed.Render("⚠ yolo")
+		left = sRed.Render("allow all")
 	default:
-		left = sDim.Render("⏵ ask before edits")
+		left = sDim.Render("ask before edits")
 	}
 	left += sFaint.Render(" (shift+tab)")
 	if m.hint != "" {
@@ -1160,7 +1160,7 @@ func (m *Model) statusBar(w int) string {
 	if m.s.Pin != "" {
 		parts = append(parts, sYellow.Render("pinned: "+m.s.Pin))
 	} else if m.dec != nil {
-		parts = append(parts, tierStyle(m.dec.Tier).Render(m.dec.Tier.Icon()+" "+m.dec.Model.Model))
+		parts = append(parts, tierStyle(m.dec.Tier).Render(m.dec.Model.Model))
 	} else {
 		parts = append(parts, sDim.Render("auto-routing"))
 	}
@@ -1189,34 +1189,34 @@ func (m *Model) statusBar(w int) string {
 	return " " + left + strings.Repeat(" ", gap) + right
 }
 
+// banner is the first thing in the transcript. The header already shows the
+// name, folder and branch and the side panel shows routing, so the full-screen
+// banner only adds what they don't: providers, agents and a hint.
 func (m *Model) banner() string {
-	logo := gradient("◆ cairn", [3]int{0xB4, 0xA7, 0xFF}, [3]int{0x7D, 0xD3, 0xFC})
 	var b strings.Builder
-	b.WriteString("\n " + logo + sFaint.Render("  v"+Version) + sDim.Render("  any model, right-sized") + "\n\n")
-	home, _ := os.UserHomeDir()
-	cwd := m.s.Cwd
-	if home != "" && strings.HasPrefix(cwd, home) {
-		cwd = "~" + strings.TrimPrefix(cwd, home)
+	b.WriteString("\n")
+	if !m.fullscreen {
+		b.WriteString(" " + sAccent.Bold(true).Render("cairn") + sFaint.Render("  v"+Version+"  "+shortPath(m.s.Cwd)) + "\n\n")
 	}
-	b.WriteString(sDim.Render("   cwd       ") + cwd + "\n")
 	var provs []string
 	for _, st := range m.s.Reg.Status {
 		provs = append(provs, st.Name+sFaint.Render(" ("+st.Kind+")"))
 	}
 	if len(provs) == 0 {
 		b.WriteString(sDim.Render("   providers ") + sRed.Render("none found") + "\n")
-		b.WriteString(sYellow.Render("   → set ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY,") + "\n")
-		b.WriteString(sYellow.Render("     run `ant auth login`, start Ollama, or install an AI CLI (claude, codex, gemini)") + "\n")
+		b.WriteString(sYellow.Render("   Set ANTHROPIC_API_KEY / OPENAI_API_KEY / GEMINI_API_KEY / OPENROUTER_API_KEY,") + "\n")
+		b.WriteString(sYellow.Render("   run `ant auth login`, start Ollama, or install an AI CLI (claude, codex, gemini)") + "\n")
 	} else {
-		b.WriteString(sDim.Render("   providers ") + strings.Join(provs, sFaint.Render(" · ")) + "\n")
-		b.WriteString(sDim.Render("   routing   ") + m.routingLine() + "\n")
+		b.WriteString(sDim.Render("   providers ") + strings.Join(provs, sFaint.Render(", ")) + "\n")
+		if !m.fullscreen {
+			b.WriteString(sDim.Render("   routing   ") + m.routingLine() + "\n")
+		}
 	}
 	if n := len(m.s.Defs); n > 0 {
-		var names []string
-		for _, d := range m.s.Defs {
-			names = append(names, d.Name)
-		}
-		b.WriteString(sDim.Render("   agents    ") + strings.Join(names, sFaint.Render(" · ")) + "\n")
+		b.WriteString(sDim.Render("   agents    ") + fmt.Sprintf("%d available", n) + sFaint.Render("  (/agents)") + "\n")
+	}
+	if m.s.Reg.HasPremium() && !m.s.Cfg.Routing.Premium {
+		b.WriteString(sDim.Render("   premium   ") + "usage-billed models available" + sFaint.Render("  (/premium on)") + "\n")
 	}
 	if m.resumed {
 		b.WriteString(sDim.Render("   resumed   ") + fmt.Sprintf("%s (%d messages)", m.s.Title, len(m.s.Messages)) + "\n")
@@ -1233,7 +1233,7 @@ func (m *Model) routingLine() string {
 	var parts []string
 	for _, tier := range sortedTiers() {
 		if mi, ok := tbl[tier]; ok {
-			parts = append(parts, tierStyle(tier).Render(tier.Icon()+" "+mi.Model))
+			parts = append(parts, tierStyle(tier).Render(tier.String()+" "+mi.Model))
 		}
 	}
 	return strings.Join(parts, sFaint.Render("  "))

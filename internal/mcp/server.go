@@ -168,7 +168,7 @@ func toolList(sess *agent.Session) []map[string]any {
 	}
 	table := sess.Router.Table()
 	var route []string
-	for _, t := range []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong} {
+	for _, t := range []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong, config.TierMax} {
 		if m, ok := table[t]; ok {
 			route = append(route, t.String()+"="+m.ID)
 		}

@@ -33,3 +33,22 @@ func TestClassify(t *testing.T) {
 		}
 	}
 }
+
+func TestPremiumRouting(t *testing.T) {
+	// Route only reaches the premium tier when routing.premium is on, the
+	// task scores as very hard, and a premium model exists.
+	prompt := "architect and migrate the entire distributed system, refactor the concurrent scheduler, investigate the race condition and deadlock, optimize performance across all services end-to-end, and prove correctness of the algorithm. error: deadlock detected"
+	_, _, score := classify(prompt, Signals{})
+	if score < maxScore {
+		t.Fatalf("test prompt scored %d, want >= %d", score, maxScore)
+	}
+	if tier, _ := Classify(prompt, Signals{}); tier == config.TierMax {
+		t.Fatal("Classify must never return the max tier on its own")
+	}
+	if got := EffortFor(config.TierMax); got != EffortFor(config.TierStrong) {
+		t.Errorf("max effort = %v, want the strong-tier effort", got)
+	}
+	if tier, ok := config.ParseTier("fable"); !ok || tier != config.TierMax {
+		t.Errorf("ParseTier(fable) = %v, %v", tier, ok)
+	}
+}

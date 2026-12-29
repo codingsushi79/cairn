@@ -305,7 +305,7 @@ func (s *Session) RunTurn(ctx context.Context, text string, emit func(Event)) {
 	}
 	if s.Pin == "" {
 		dec = s.applyLearning(dec)
-		if dec.Tier == config.TierStrong && s.budgetTight() {
+		if dec.Tier >= config.TierStrong && s.budgetTight() {
 			if m, ok := s.Router.ForTier(config.TierBalanced); ok {
 				dec.Model, dec.Tier, dec.Effort = m, config.TierBalanced, router.EffortFor(config.TierBalanced)
 				dec.Reason += " (budget over 80%: using balanced)"
@@ -344,6 +344,22 @@ func (s *Session) RunTurn(ctx context.Context, text string, emit func(Event)) {
 		dec:    dec,
 	}
 	failures, err := s.loop(ctx, spec, &s.Messages, emit)
+	if err != nil && dec.Tier == config.TierMax && s.Pin == "" && premiumUnavailable(err) {
+		// The account can't use the usage-billed model (no access, or no
+		// credits): turn premium off for this session and retry on strong.
+		s.Cfg.Routing.Premium = false
+		if n := len(s.Messages); n > 0 && s.Messages[n-1].Role == llm.RoleAssistant && s.Messages[n-1].Text == "(interrupted)" {
+			s.Messages = s.Messages[:n-1]
+		}
+		if m, ok := s.Router.ForTier(config.TierStrong); ok {
+			dec.Model, dec.Tier, dec.Effort = m, config.TierStrong, router.EffortFor(config.TierStrong)
+			dec.Reason = "premium model unavailable"
+			emit(Event{Kind: EvNotice, Text: "Premium model unavailable on this account (" + firstLine(err.Error(), 100) + "). Using " + m.Model + " instead; premium is off for this session."})
+			emit(Event{Kind: EvTurnStart, Decision: &dec})
+			spec.dec = dec
+			failures, err = s.loop(ctx, spec, &s.Messages, emit)
+		}
+	}
 	if err == nil && s.Env.UndoDepth() > undoBefore {
 		// Files changed: run after_turn hooks; failures go to the next turn.
 		if report, ran := s.runHooks(ctx, "after_turn", ""); len(ran) > 0 {
@@ -734,7 +750,7 @@ func (s *Session) RunAgent(ctx context.Context, name, prompt, parentID, model st
 		}
 		dec = router.Decision{Model: m, Tier: t, Effort: router.EffortFor(t)}
 	}
-	emit(Event{Kind: EvSubagent, Agent: name, ParentID: parentID, Text: fmt.Sprintf("%s %s", dec.Tier.Icon(), dec.Model.ID)})
+	emit(Event{Kind: EvSubagent, Agent: name, ParentID: parentID, Text: fmt.Sprintf("%s %s", dec.Tier, dec.Model.ID)})
 
 	sub := func(e Event) {
 		switch e.Kind {
@@ -902,3 +918,15 @@ func containsStr(list []string, s string) bool {
 }
 
 func encodeBase64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
+
+// premiumUnavailable reports whether err means the account lacks access to,
+// or credits for, a usage-billed model.
+func premiumUnavailable(err error) bool {
+	e := strings.ToLower(err.Error())
+	for _, k := range []string{"not_found", "not found", "permission", "403", "404", "402", "credit balance", "insufficient", "billing", "does not have access"} {
+		if strings.Contains(e, k) {
+			return true
+		}
+	}
+	return false
+}

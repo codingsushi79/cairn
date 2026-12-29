@@ -76,6 +76,17 @@ func (r *Registry) Models() []ModelInfo {
 	return append([]ModelInfo(nil), r.models...)
 }
 
+// HasPremium reports whether a usage-billed model (billed to cloud credits)
+// is available, whether or not routing to it is switched on.
+func (r *Registry) HasPremium() bool {
+	for _, m := range r.Models() {
+		if m.Premium {
+			return true
+		}
+	}
+	return false
+}
+
 func (r *Registry) Find(id string) (ModelInfo, bool) {
 	for _, m := range r.Models() {
 		if m.ID == id || m.Model == id {

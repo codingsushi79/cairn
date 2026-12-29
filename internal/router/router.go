@@ -50,10 +50,19 @@ var (
 // Unhappy reports whether a prompt says the last attempt failed.
 func Unhappy(prompt string) bool { return unhappyRE.MatchString(prompt) }
 
-// Classify scores a prompt into a tier, explaining why.
+// Classify scores a prompt into a tier, explaining why. It never returns
+// TierMax; Route upgrades the hardest strong work when premium is on.
 func Classify(prompt string, sig Signals) (config.Tier, string) {
+	t, why, _ := classify(prompt, sig)
+	return t, why
+}
+
+// maxScore is the score at which premium models take over from strong ones.
+const maxScore = 7
+
+func classify(prompt string, sig Signals) (config.Tier, string, int) {
 	if sig.PrevTier != nil && followRE.MatchString(prompt) {
-		return *sig.PrevTier, "follow-up, same tier"
+		return *sig.PrevTier, "follow-up, same tier", 0
 	}
 	score := 0
 	var why []string
@@ -112,7 +121,7 @@ func Classify(prompt string, sig Signals) (config.Tier, string) {
 	if len(why) == 0 {
 		why = append(why, "general")
 	}
-	return tier, strings.Join(dedupe(why), ", ")
+	return tier, strings.Join(dedupe(why), ", "), score
 }
 
 func dedupe(s []string) []string {
@@ -131,7 +140,7 @@ func EffortFor(t config.Tier) llm.Effort {
 	switch t {
 	case config.TierFast:
 		return llm.EffortLow
-	case config.TierStrong:
+	case config.TierStrong, config.TierMax:
 		return llm.EffortHigh
 	}
 	return llm.EffortMedium
@@ -139,10 +148,20 @@ func EffortFor(t config.Tier) llm.Effort {
 
 // Route classifies the prompt and resolves a model.
 func (r *Router) Route(prompt string, sig Signals) (Decision, bool) {
-	tier, why := Classify(prompt, sig)
+	tier, why, score := classify(prompt, sig)
+	if r.cfg.Routing.Premium && tier == config.TierStrong && (score >= maxScore ||
+		(sig.PrevTier != nil && *sig.PrevTier >= config.TierStrong && Unhappy(prompt))) {
+		tier = config.TierMax
+		why += ", premium model"
+	}
 	m, ok := r.ForTier(tier)
 	if !ok {
 		return Decision{}, false
+	}
+	if m.Tier != tier && tier == config.TierMax {
+		// No premium model is available: plain strong routing.
+		tier = config.TierStrong
+		why = strings.TrimSuffix(why, ", premium model")
 	}
 	return Decision{Model: m, Tier: tier, Effort: EffortFor(tier), Reason: why}, true
 }
@@ -152,6 +171,7 @@ func (r *Router) Route(prompt string, sig Signals) (Decision, bool) {
 func (r *Router) ForTier(t config.Tier) (config.ModelInfo, bool) {
 	explicit := map[config.Tier]string{
 		config.TierFast: r.cfg.Routing.Fast, config.TierBalanced: r.cfg.Routing.Balanced, config.TierStrong: r.cfg.Routing.Strong,
+		config.TierMax: r.cfg.Routing.Max,
 	}[t]
 	if explicit != "" {
 		if m, ok := r.reg.Find(explicit); ok {
@@ -167,6 +187,11 @@ func (r *Router) ForTier(t config.Tier) (config.ModelInfo, bool) {
 		order = append(order, config.TierStrong, config.TierFast)
 	case config.TierStrong:
 		order = append(order, config.TierBalanced, config.TierFast)
+	case config.TierMax:
+		if !r.cfg.Routing.Premium {
+			return config.ModelInfo{}, false
+		}
+		order = append(order, config.TierStrong, config.TierBalanced, config.TierFast)
 	}
 	for _, want := range order {
 		if c := r.candidates(want); len(c) > 0 {
@@ -223,6 +248,9 @@ func (r *Router) candidates(t config.Tier) []config.ModelInfo {
 		if !m.Routable() || m.Tier != t {
 			continue
 		}
+		if m.Premium && !r.cfg.Routing.Premium {
+			continue
+		}
 		// Local models serve strong/balanced work only if no cloud model
 		// exists, and fast work when local_first is on.
 		if m.Local && hasCloud && !(t == config.TierFast && r.cfg.Routing.LocalFirst) {
@@ -257,6 +285,9 @@ func (r *Router) Table() map[config.Tier]config.ModelInfo {
 		if m, ok := r.ForTier(t); ok {
 			out[t] = m
 		}
+	}
+	if m, ok := r.ForTier(config.TierMax); ok && m.Tier == config.TierMax {
+		out[config.TierMax] = m
 	}
 	return out
 }

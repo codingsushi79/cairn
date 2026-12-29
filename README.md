@@ -60,13 +60,23 @@ The interface takes the whole terminal. The conversation scrolls above the input
 
 Type `@path` to attach a file (images work too) and `!command` to run a shell command and share its output.
 
-Commands: `/model /models /router /mode /agents /agent /cost /budget /compact /clear /undo /rewind /resume /changes /parallel /image /mcp /trust /copy /export /panel /mouse /integrate /init /doctor /refresh /help`.
+Commands: `/model /models /router /mode /agents /agent /cost /budget /premium /compact /clear /undo /rewind /resume /changes /parallel /image /mcp /trust /copy /export /panel /mouse /integrate /init /doctor /refresh /help`.
 
 ### Undo and rewind
 
 - `/undo` reverts cairn's last file change.
 - `/rewind` (or `esc esc`) goes back to before any earlier message. You can roll back the conversation only, or the conversation and every file cairn changed since then. Your old prompt goes back into the input box so you can edit it.
 - `/resume` picks up any saved session. `cairn -c` continues the last one in the current directory.
+
+### Usage-billed models (Fable)
+
+Some models bill per token against cloud credits instead of a flat subscription. cairn ships with `claude-fable-5-2` ($8 / $40 per million tokens) as a fourth tier, **max**, above strong. It is off by default. If you have an Anthropic API key or `ant auth login` with credits, turn it on:
+
+```
+/premium on      # saved to your config; /premium off to undo
+```
+
+Then only the hardest work goes to it: tasks that score as very hard (several hard-task signals plus an error trace, a long spec or many files), and retries after a strong-tier failure. Everything else stays on the cheaper tiers. If the account has no access or no credits, cairn drops back to the strong tier for that turn and turns premium off for the session. `/budget` still caps spend, and past 80% of a cap max falls back to balanced. You can also pin it (`/model max`), set a different model with `routing.max`, or turn it on in config with `"routing": {"premium": true}`. The desktop app has the same switch in the model menu.
 
 ### Spending limits
 
@@ -163,13 +173,17 @@ cairn -p "add tests for parser.go" --mode auto-edit
 
 - a sidebar with your projects and past chats
 - the conversation, with each message's routing line, tool calls, diffs and permission prompts
+- a working line above the input that shows what cairn is doing and for how long; messages you type meanwhile are queued, not lost
+- a plan card that tracks the task list, and in plan mode a proposed plan you can approve with one click
 - a side panel (⌘.) with routing, spend, todos and changed files
 
 Commands pop up above the input as you type `/`, and `@` completes file names. You can paste or drop images. Chats are saved in the same place as the CLI's, so `cairn -c` and the app share history.
 
 Download it from [cairn.sushii.dev](https://cairn.sushii.dev/#desktop) or the [releases page](https://github.com/codingsushi79/cairn/releases) (macOS 13 or later, Apple silicon and Intel). The beta is signed ad hoc, not notarized, so macOS blocks it the first time: open System Settings → Privacy & Security and click Open Anyway, or run `xattr -dr com.apple.quarantine /Applications/Cairn.app`.
 
-To build it yourself on macOS, run `scripts/desktop.sh 0.3.0-beta.2`, which writes `dist/Cairn.app` (universal) and a zip. Linux builds need `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` and are untested.
+The app updates itself: it checks for a new version shortly after launch (at most every six hours), shows an Update button in the title bar, and installs a verified download and restarts when you click it. You can also use Help → Check for Updates, or turn the automatic check off in Settings. Versions before 0.4.0 don't have this, so install 0.4.0 by hand once.
+
+To build it yourself on macOS, run `scripts/desktop.sh 0.4.0`, which writes `dist/Cairn.app` (universal) and a zip. Linux builds need `libgtk-3-dev` and `libwebkit2gtk-4.1-dev` and are untested.
 
 An app opened from the Finder doesn't get your shell's environment. To find your API keys and installed CLIs, the app reads `PATH` and any unset variables from your login shell when it starts; set `CAIRN_NO_SHELL_ENV=1` to turn that off. Page errors are logged to `~/.local/share/cairn/desktop.log`.
 

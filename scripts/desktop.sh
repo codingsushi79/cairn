@@ -2,7 +2,7 @@
 # Builds the cairn desktop app (beta).
 #   macOS: dist/Cairn.app (universal) and dist/Cairn-<version>-macos.zip
 #   Linux: dist/cairn-desktop-linux-<arch> (needs libgtk-3-dev and libwebkit2gtk-4.1-dev)
-# Usage: scripts/desktop.sh [version]      e.g. scripts/desktop.sh 0.3.0-beta.1
+# Usage: scripts/desktop.sh [version]      e.g. scripts/desktop.sh 0.4.0
 set -eu
 cd "$(dirname "$0")/.."
 

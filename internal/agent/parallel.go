@@ -189,7 +189,9 @@ func (s *Session) RunParallel(ctx context.Context, task string, models []string,
 			res := sub.RunAgent(ctx, "general", task, parentID, a.Model, func(e Event) {
 				if e.Kind == EvSubagent {
 					if a.Used == "" && strings.Contains(e.Text, "/") && !strings.Contains(e.Text, "(") {
-						a.Used = strings.TrimSpace(strings.TrimLeft(e.Text, "⚡◇◆ "))
+						if f := strings.Fields(e.Text); len(f) > 0 {
+							a.Used = f[len(f)-1] // "<tier> <provider/model>"
+						}
 					}
 					e.Text = name + ": " + e.Text
 				}

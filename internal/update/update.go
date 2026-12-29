@@ -57,7 +57,32 @@ func Newer(a, b string) bool {
 			return pa[i] > pb[i]
 		}
 	}
-	return sa == "" && sb != ""
+	switch {
+	case sa == "" && sb != "":
+		return true
+	case sa != "" && sb == "":
+		return false
+	}
+	return cmpSuffix(sa, sb) > 0
+}
+
+// cmpSuffix orders prerelease suffixes like "-beta.2" < "-beta.10" < "-rc.1".
+func cmpSuffix(a, b string) int {
+	pa, na := splitNum(a)
+	pb, nb := splitNum(b)
+	if pa != pb {
+		return strings.Compare(pa, pb)
+	}
+	return na - nb
+}
+
+func splitNum(s string) (string, int) {
+	i := len(s)
+	for i > 0 && s[i-1] >= '0' && s[i-1] <= '9' {
+		i--
+	}
+	n, _ := strconv.Atoi(s[i:])
+	return s[:i], n
 }
 
 func split(v string) ([3]int, string) {

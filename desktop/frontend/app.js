@@ -7,7 +7,6 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '
 const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 const svg = (id, s = 16) => `<svg width="${s}" height="${s}" aria-hidden="true"><use href="#${id}"/></svg>`;
 const button = (cls, html, title, fn) => { const b = mk('button', cls); b.type = 'button'; b.innerHTML = html; if (title) b.title = title; if (fn) b.onclick = fn; return b; };
-const ICON = {fast: '⚡', balanced: '◇', strong: '◆'};
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 const store = {
   get(k, d) { try { const v = localStorage.getItem('cairn.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -20,6 +19,7 @@ const UA = navigator.userAgent;
 if (/Mac/.test(navigator.platform) && !/Chrome|Safari|Firefox/.test(UA)) document.documentElement.classList.add('vibrant');
 
 const appEl = $('#app'), main = $('#main'), convo = $('#convo'), scroller = $('#scroll'), hero = $('#hero');
+const live = $('#live'), qEl = $('#queue');
 const input = $('#input'), sendBtn = $('#send'), pop = $('#pop'), menuEl = $('#menu'), suggest = $('#suggest');
 
 let S = null;            // state from Go (null: no project open)
@@ -27,7 +27,8 @@ let models = [];
 let recent = [];
 let sid = '';
 let running = false;
-let turn = null;         // {el, reply, working, start, tick}
+let turn = null;         // {el, reply, working, start, tick, model, tool, todo}
+let queue = [];          // messages typed while cairn is working
 let lastPrompt = store.get('lastPrompt', '');
 let scope = 'here';
 let files = null;
@@ -70,13 +71,22 @@ function copyText(text, btn) {
 
 // ---------- scrolling ----------
 const jump = $('#jump');
+let lastTop = 0;
 scroller.addEventListener('scroll', () => {
-  stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 80;
+  // Only scrolling up lets go of the bottom. A shrinking viewport (the
+  // composer growing) also widens the gap, but that is not the user leaving.
+  const gap = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+  if (gap < 80) stick = true;
+  else if (scroller.scrollTop < lastTop) stick = false;
+  lastTop = scroller.scrollTop;
   main.classList.toggle('scrolled', scroller.scrollTop > 4);
   jump.hidden = stick || !convo.children.length;
 });
 const follow = () => { if (stick) scroller.scrollTop = scroller.scrollHeight; };
 const toBottom = () => { stick = true; scroller.scrollTop = scroller.scrollHeight; jump.hidden = true; };
+// Keep the end of the conversation flush against the composer as either one changes size.
+new ResizeObserver(follow).observe($('#dock'));
+new ResizeObserver(follow).observe(convo);
 jump.onclick = () => { scroller.scrollTo({top: scroller.scrollHeight, behavior: 'smooth'}); };
 
 // ---------- conversation ----------
@@ -131,6 +141,7 @@ function addRoute(e) {
   r.append(b, mk('span', 'model', shortModel(e.model)));
   if (e.reason) { r.append(mk('span', null, '·'), mk('span', 'why', e.reason)); r.title = e.reason; }
   place(r);
+  if (turn) { turn.model = shortModel(e.model); setWorking('Working'); }
 }
 
 function decorateCode(root) {
@@ -164,7 +175,7 @@ function addThink(id, text) {
     d.dataset.start = Date.now();
     d.innerHTML = `<summary>${svg('i-right', 12)}<span>Thinking</span></summary><div class="tbody"></div>`;
     place(d);
-    setWorking('Thinking');
+    setWorking('Thinking', '');
   }
   const body = $('.tbody', d);
   body.textContent += text;
@@ -270,30 +281,104 @@ function renderDiff(text, max) {
 function addNote(text, ok) {
   const n = mk('div', 'note' + (ok ? ' okn' : ''));
   n.innerHTML = svg(ok ? 'i-check' : 'i-bolt', 13);
+  if (ok && text.startsWith('Stopped')) n.innerHTML = svg('i-stop', 11);
   n.append(mk('span', null, text));
   place(n);
 }
 
+const VERBING = {Read: 'Reading', Write: 'Writing', Edit: 'Editing', Bash: 'Running', Glob: 'Finding', Grep: 'Searching', List: 'Listing', Fetch: 'Fetching', Todos: 'Planning', Task: 'Delegating', Agent: 'Delegating'};
+
+// The working strip sits above the composer so it is always visible, like
+// the status line in the terminal: what cairn is doing, for how long, on
+// which model.
 function startWorking() {
   const t = ensureTurn();
-  const w = mk('div', 'working');
-  w.innerHTML = '<span class="stones"><i></i><i></i><i></i></span><span class="wl">Working</span><span class="wt"></span>';
-  t.reply.append(w);
-  t.working = w;
+  t.working = live;
   t.start = Date.now();
-  t.tick = setInterval(() => {
-    const s = Math.floor((Date.now() - t.start) / 1000);
-    $('.wt', w).textContent = `${s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'} · esc to stop`;
-  }, 1000);
-  follow();
+  t.tool = '';
+  live.hidden = false;
+  setWorking('Working');
+  clearInterval(t.tick);
+  t.tick = setInterval(updateLiveTime, 1000);
+  updateLiveTime();
+  $('#composer').classList.add('busy');
 }
-function setWorking(label) { if (turn && turn.working) $('.wl', turn.working).textContent = label; }
-
+function updateLiveTime() {
+  if (!turn || !turn.start) return;
+  const s = Math.floor((Date.now() - turn.start) / 1000);
+  $('.wt', live).textContent = `${s < 60 ? s + 's' : Math.floor(s / 60) + 'm ' + (s % 60) + 's'} · esc to interrupt`;
+}
+function setWorking(label, detail) {
+  if (!turn || !turn.working) return;
+  if (detail === undefined) detail = turn.tool || turn.todo || '';
+  const bits = [detail, turn.model].filter(Boolean);
+  $('.wl', live).textContent = label;
+  $('.wd', live).textContent = bits.join(' · ');
+}
 function stopWorking() {
-  if (!turn) return;
-  clearInterval(turn.tick);
-  if (turn.working) turn.working.remove();
-  turn.working = null;
+  if (turn) { clearInterval(turn.tick); turn.working = null; turn.start = 0; }
+  live.hidden = true;
+  $('#composer').classList.remove('busy');
+}
+
+// ---------- plan ----------
+// The agent's task list shows up in the conversation as one card that
+// updates in place, with a progress bar.
+function renderTodoCard(todos) {
+  const t = ensureTurn();
+  let c = t.todoCard;
+  if (!c || !c.isConnected) {
+    c = mk('div', 'plan');
+    c.innerHTML = `<div class="phead"><span class="ptitle">${svg('i-list', 14)}Plan</span><span class="pcount"></span></div><div class="pbar"><i></i></div><ol class="pitems"></ol>`;
+    t.todoCard = c;
+    place(c);
+  }
+  const ol = $('.pitems', c);
+  todos.forEach((td, i) => {
+    let li = ol.children[i];
+    if (!li) { li = mk('li'); li.innerHTML = '<span class="box"></span><span class="tx"></span>'; ol.append(li); }
+    const was = li.dataset.s;
+    li.dataset.s = td.status;
+    li.className = td.status + (was && was !== 'completed' && td.status === 'completed' ? ' just' : '');
+    $('.box', li).innerHTML = td.status === 'completed' ? svg('i-check', 11) : '';
+    $('.tx', li).textContent = td.content;
+  });
+  while (ol.children.length > todos.length) ol.lastChild.remove();
+  const done = todos.filter(x => x.status === 'completed').length;
+  $('.pcount', c).textContent = `${done} of ${todos.length}`;
+  $('.pbar i', c).style.width = (todos.length ? done / todos.length * 100 : 0) + '%';
+  const cur = todos.find(x => x.status === 'in_progress');
+  t.todo = cur ? `${done + 1}/${todos.length} ${cur.content}` : '';
+  setWorking($('.wl', live).textContent);
+}
+
+// In plan mode the final answer is a proposal: wrap it in a card with the
+// ways to act on it, like the Claude Code app.
+function planify() {
+  if (!S || S.mode !== 'plan' || !turn) return;
+  const prose = $$('.prose', turn.reply).pop();
+  if (!prose || prose.closest('.planbox') || prose.innerText.length < 160) return;
+  const box = mk('div', 'planbox');
+  const head = mk('div', 'phead');
+  head.innerHTML = `<span class="ptitle">${svg('i-eye', 14)}Proposed plan</span><span class="pcount">Nothing has been changed</span>`;
+  const acts = mk('div', 'pacts');
+  const go = async (mode, msg) => {
+    acts.replaceChildren(mk('span', 'pdone', mode === 'auto-edit' ? 'Approved. Building with edits allowed' : 'Approved. Building, asking before each edit'));
+    await api().SetMode(mode).catch(fail);
+    S.mode = mode;
+    updatePickers();
+    input.value = msg;
+    submit();
+  };
+  const msg = 'The plan is approved. Implement it now.';
+  acts.append(
+    button('yes', 'Approve and build', 'Switch to auto-edit and implement the plan', () => go('auto-edit', msg)),
+    button('', 'Approve, ask before edits', 'Implement the plan but confirm each change', () => go('ask', msg)),
+    button('', 'Keep planning', 'Stay in plan mode', () => { acts.remove(); input.placeholder = 'Tell cairn what to change in the plan'; input.focus(); }),
+  );
+  prose.replaceWith(box);
+  box.append(head, prose, acts);
+  follow();
 }
 
 // ---------- permissions ----------
@@ -366,8 +451,15 @@ function onTurn(e) {
     case 'route': addRoute(e); break;
     case 'think': addThink(e.id, e.text); break;
     case 'text': settleThinking(); addProse(e.html, e.id); break;
-    case 'tool': settleThinking(); addTool(e.id, e.label, false); break;
-    case 'tool_end': finishTool(e); break;
+    case 'tool': {
+      settleThinking();
+      addTool(e.id, e.label, false);
+      const m = /^([A-Za-z_]+)\(([\s\S]*)\)$/.exec(e.label || '');
+      if (turn) { turn.tool = m ? m[2].split('\n')[0].slice(0, 80) : (e.label || ''); setWorking(VERBING[m ? m[1] : ''] || 'Working'); }
+      break;
+    }
+    case 'tool_end': finishTool(e); if (turn) { turn.tool = ''; setWorking('Working'); } break;
+    case 'todos': renderTodoCard(e.todos || []); break;
     case 'sub': addSub(e.parent, e.text); break;
     case 'ext': { const st = addTool('', e.label, true, 'i-plug'); setOutput(st, {out: e.text}); break; }
     case 'perm': addPerm(e); break;
@@ -388,6 +480,8 @@ function endTurn(e) {
     place(b);
   } else if (e.canceled) {
     addNote('Stopped. Tell cairn what to do instead.', true);
+  } else {
+    planify();
   }
   if (e.ms != null && (e.in || e.out)) {
     const f = mk('div', 'foot');
@@ -398,18 +492,57 @@ function endTurn(e) {
   }
   setRunning(false);
   loadSessions();
+  drainQueue(e);
+}
+
+// Messages typed while cairn was busy go out one by one when it finishes.
+// If the turn was stopped or failed, they go back into the box instead.
+function drainQueue(e) {
+  if (!queue.length) return;
+  if (e.canceled || e.err) {
+    input.value = [...queue, input.value.trim()].filter(Boolean).join('\n\n');
+    queue = [];
+    renderQueue();
+    autosize();
+    updateSend();
+    return;
+  }
+  const next = queue.shift();
+  renderQueue();
+  const draft = input.value;
+  input.value = next;
+  submit();
+  input.value = draft;
+  autosize();
+  updateSend();
+}
+function renderQueue() {
+  qEl.replaceChildren(...queue.map((q, i) => {
+    const c = mk('div', 'qitem');
+    c.append(mk('span', 'qlabel', 'Queued'), mk('span', 'qtext', q));
+    c.append(button('qx', svg('i-x', 12), 'Remove', () => { queue.splice(i, 1); renderQueue(); }));
+    return c;
+  }));
 }
 
 function setRunning(on) {
   running = on;
-  sendBtn.classList.toggle('stop', on);
-  sendBtn.innerHTML = svg(on ? 'i-stop' : 'i-up', 17);
-  sendBtn.title = on ? 'Stop  esc' : 'Send  ↵';
   updateSend();
-  const live = $('#sessions .sess.on .live');
-  if (live) live.hidden = !on;
+  const lv = $('#sessions .sess.on .live');
+  if (lv) lv.hidden = !on;
 }
-function updateSend() { sendBtn.disabled = !running && !input.value.trim() && !(S && (S.images || []).length); }
+// While cairn works, typing turns the button into "queue"; with nothing
+// typed it is "stop".
+function updateSend() {
+  const has = !!input.value.trim();
+  const stop = running && !has;
+  sendBtn.classList.toggle('stop', stop);
+  const icon = stop ? 'i-stop' : 'i-up';
+  if (sendBtn.dataset.icon !== icon) { sendBtn.innerHTML = svg(icon, 17); sendBtn.dataset.icon = icon; }
+  sendBtn.title = stop ? 'Stop  esc' : running ? 'Queue for when cairn is done  ↵' : 'Send  ↵';
+  sendBtn.disabled = !running && !has && !(S && (S.images || []).length);
+  input.placeholder = running ? 'Type your next message. It sends when cairn finishes' : 'Ask cairn to build, fix or explain something';
+}
 
 // ---------- history ----------
 function renderHistory(items) {
@@ -449,10 +582,10 @@ function setState(s) {
   S = s;
   sid = s.sid;
   $('.pname').textContent = s.name;
-  $('.pbranch').textContent = s.branch ? '⎇ ' + s.branch : '';
+  $('.pbranch').textContent = s.branch || '';
   $('#project').title = s.show;
   $('#title').textContent = s.title || 'New chat';
-  $('#crumb').textContent = s.name + (s.branch ? '  ·  ⎇ ' + s.branch : '');
+  $('#crumb').textContent = s.name + (s.branch ? '  ·  ' + s.branch : '');
   $('#rewindbtn').disabled = !s.canRewind;
   $('#rewindbtn').hidden = false;
   $('#paneltoggle').hidden = false;
@@ -533,8 +666,16 @@ $('#modelbtn').onclick = e => {
     items.push({sep: true}, {head: 'Always use'});
     for (const m of models) items.push({value: m.id, label: shortModel(m.id), desc: m.id.split('/')[0] + (m.local ? ' · local' : ''), icon: `<span class="dot t-${esc(m.tier)}"></span>`, cur: pin === m.id});
   }
-  openMenu(e.currentTarget, items, setModel);
+  if (S && S.premiumOK) {
+    items.push({sep: true}, {value: '__premium', label: S.premium ? 'Usage-billed models: on' : 'Use usage-billed models', desc: S.premium ? 'Fable handles the hardest tasks. Click to turn off' : 'Let hard tasks use Fable, billed to your cloud credits', icon: `<span class="dot t-max"></span>`, cur: !!S.premium});
+  }
+  openMenu(e.currentTarget, items, v => v === '__premium' ? setPremium(!S.premium) : setModel(v));
 };
+function setPremium(on) {
+  if (!S) return;
+  S.premium = on;
+  api().SetPremium(on).then(() => toast(on ? 'Hard tasks can now use Fable. It bills your cloud credits.' : 'Usage-billed models are off.')).catch(fail);
+}
 function setMode(v) { if (!S) return; S.mode = v; updatePickers(); api().SetMode(v).catch(fail); }
 function setModel(v) { if (!S) return; S.pin = v; updatePickers(); api().SetModel(v).catch(fail); }
 
@@ -804,9 +945,19 @@ function autosize() {
 }
 
 async function submit() {
-  if (running) { api().Stop(); return; }
   if (!S) { chooseProject(); return; }
   const text = input.value.trim();
+  if (running) {
+    if (!text) { api().Stop(); return; }
+    if (text.startsWith('/') && !text.startsWith('//')) { toast('Commands run once cairn is idle'); return; }
+    queue.push(text);
+    input.value = '';
+    autosize();
+    hidePop();
+    updateSend();
+    renderQueue();
+    return;
+  }
   const images = (S.images || []).length;
   if (!text && !images) return;
   if (text.startsWith('/') && !text.startsWith('//')) {
@@ -858,6 +1009,12 @@ input.addEventListener('keydown', e => {
     }
     if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.isComposing)) { e.preventDefault(); acceptPop(e.key === 'Enter'); return; }
     if (e.key === 'Escape') { e.preventDefault(); hidePop(); return; }
+  }
+  if (e.key === 'Tab' && e.shiftKey && S) {
+    e.preventDefault();
+    const order = ['ask', 'auto-edit', 'plan'];
+    setMode(order[(order.indexOf(S.mode) + 1) % order.length]);
+    return;
   }
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); return; }
   if (e.key === 'Escape' && running) { e.preventDefault(); api().Stop(); return; }
@@ -1083,6 +1240,61 @@ async function doRewind(i, withFiles) {
   } catch (e) { fail(e); }
 }
 
+// ---------- updates ----------
+let upd = null;       // info for the newest version, when there is one
+let updUI = null;     // {bar, label, btn} while the update sheet is open
+function showUpdatePill(info) {
+  upd = info;
+  const b = $('#updatebtn');
+  b.hidden = false;
+  $('span', b).textContent = 'Update to ' + info.version;
+}
+async function checkUpdate(manual) {
+  try {
+    const info = await api().CheckUpdate();
+    if (info.available) { showUpdatePill(info); if (manual) openUpdate(info); }
+    else { $('#updatebtn').hidden = true; if (manual) toast(`Cairn ${info.current} is up to date.`); }
+    return info;
+  } catch (e) { if (manual) fail(e); }
+}
+function openUpdate(info) {
+  openModal(s => {
+    header(s, 'Update available', `Cairn ${info.current} to ${info.version}${info.beta ? ' (beta)' : ''}${info.size ? ' · ' + (info.size / 1048576).toFixed(0) + ' MB' : ''}`);
+    if (info.notes) s.append(mk('pre', 'unotes', info.notes.length > 2400 ? info.notes.slice(0, 2400) + '\n…' : info.notes));
+    const bar = mk('div', 'uprog'); bar.append(mk('i'));
+    bar.hidden = true;
+    const label = mk('p', 'muted ustat');
+    const acts = mk('div', 'acts');
+    const install = button('btn btn-primary', 'Install and restart', null, async () => {
+      install.disabled = true;
+      bar.hidden = false;
+      label.textContent = 'Downloading…';
+      try { await api().InstallUpdate(); }
+      catch (e) { install.disabled = false; bar.hidden = true; label.textContent = ''; fail(e); }
+    });
+    if (!info.canInstall) {
+      install.disabled = true;
+      label.textContent = 'This copy of Cairn can\'t update itself. Download the new version from the release page.';
+    }
+    acts.append(install, button('btn btn-line', 'Release notes', null, () => rt().BrowserOpenURL(info.page)), button('btn btn-line', 'Later', null, closeModal));
+    s.append(bar, label, acts);
+    updUI = {bar, label, install};
+  });
+}
+function onUpdate(e) {
+  if (!e) return;
+  if (e.phase === 'available') showUpdatePill(e.info);
+  else if (e.phase === 'download' && updUI) {
+    const pct = e.total > 0 ? Math.min(100, e.done / e.total * 100) : 0;
+    $('i', updUI.bar).style.width = pct + '%';
+    updUI.label.textContent = `Downloading ${Math.round(pct)}%`;
+  } else if (e.phase === 'restarting') {
+    if (updUI) { $('i', updUI.bar).style.width = '100%'; updUI.label.textContent = `Installed ${e.version}. Restarting…`; }
+    else toast('Updated. Restarting…');
+  }
+}
+$('#updatebtn').onclick = () => upd && openUpdate(upd);
+
 async function openSettings() {
   const init = await api().Init();
   const st = init.state;
@@ -1096,6 +1308,15 @@ async function openSettings() {
       s.append(mk('h3', null, 'Routing'));
       s.append(groupBox(st.routing.map(r => srow(cap(r.tier), r.model || 'none', `<span class="dot t-${esc(r.tier)}"></span>`))));
     }
+    s.append(mk('h3', null, 'Updates'));
+    const autoBtn = button('btn btn-line', init.autoUpdate ? 'Automatic checks: on' : 'Automatic checks: off', null, () => {
+      init.autoUpdate = !init.autoUpdate;
+      autoBtn.textContent = init.autoUpdate ? 'Automatic checks: on' : 'Automatic checks: off';
+      api().SetAutoUpdate(init.autoUpdate).catch(fail);
+    });
+    const upActs = mk('div', 'acts');
+    upActs.append(button('btn btn-line', svg('i-rewind', 15) + 'Check for updates', null, () => { closeModal(); checkUpdate(true); }), autoBtn);
+    s.append(groupBox([srow('Version', init.version === 'dev' ? 'dev build' : init.version)]), upActs);
     s.append(mk('h3', null, 'Config'));
     s.append(groupBox([srow('Config folder', init.configDir)]));
     const acts = mk('div', 'acts');
@@ -1229,7 +1450,7 @@ $('#sidetoggle2').onclick = () => toggleSide(true);
 $('#rewindbtn').onclick = () => openRewind();
 
 function onMenu(action) {
-  ({new: newChat, open: chooseProject, settings: openSettings, panel: () => togglePanel(), sidebar: () => toggleSide(), undo: doUndo, rewind: () => openRewind(), palette: openPalette}[action] || (() => {}))();
+  ({new: newChat, open: chooseProject, settings: openSettings, panel: () => togglePanel(), sidebar: () => toggleSide(), undo: doUndo, rewind: () => openRewind(), palette: openPalette, update: () => checkUpdate(true)}[action] || (() => {}))();
 }
 
 async function onDrop(x, y, paths) {
@@ -1261,6 +1482,7 @@ async function boot() {
   rt().EventsOn('state', setState);
   rt().EventsOn('toast', toast);
   rt().EventsOn('menu', onMenu);
+  rt().EventsOn('update', onUpdate);
   rt().OnFileDrop(onDrop, false);
   const d = await api().Init();
   $('#chroma').textContent = d.chromaCSS || '';

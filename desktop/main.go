@@ -98,6 +98,8 @@ func appMenu(a *App) *menu.Menu {
 	chat.AddText("Stop", keys.Combo("c", keys.ControlKey, keys.ShiftKey), func(*menu.CallbackData) { a.Stop() })
 	chat.AddText("Undo Last File Change", keys.Combo("z", keys.CmdOrCtrlKey, keys.OptionOrAltKey), func(*menu.CallbackData) { a.menu("undo") })
 	chat.AddText("Rewind…", keys.Combo("r", keys.CmdOrCtrlKey, keys.ShiftKey), func(*menu.CallbackData) { a.menu("rewind") })
+	help := m.AddSubmenu("Help")
+	help.AddText("Check for Updates…", nil, func(*menu.CallbackData) { a.menu("update") })
 	return m
 }
 

@@ -118,6 +118,7 @@ var commands = []command{
 	{"panel", "", "Toggle the side panel (ctrl+t)"},
 	{"mouse", "", "Toggle mouse scrolling vs. native text selection"},
 	{"integrate", "[claude|codex|gemini|cursor|opencode]", "Give other AI agents cairn's tools (MCP)"},
+	{"premium", "[on|off]", "Let the hardest tasks use usage-billed models (Fable)"},
 	{"doctor", "", "Show detected providers"},
 	{"refresh", "", "Re-discover models from providers"},
 	{"exit", "", "Quit"},
@@ -129,7 +130,7 @@ type suggestion struct {
 }
 
 func sortedTiers() []config.Tier {
-	return []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong}
+	return []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong, config.TierMax}
 }
 
 func (m *Model) updateSuggestions() {
@@ -152,7 +153,7 @@ func (m *Model) updateSuggestions() {
 		case "model":
 			opts = append(opts, suggestion{label: "auto", desc: "smart routing per task"})
 			for _, t := range sortedTiers() {
-				if mi, ok := m.s.Router.ForTier(t); ok {
+				if mi, ok := m.s.Router.ForTier(t); ok && (t != config.TierMax || mi.Tier == config.TierMax) {
 					opts = append(opts, suggestion{label: t.String(), desc: "tier → " + mi.ID})
 				}
 			}
@@ -222,7 +223,7 @@ func (m *Model) runCommand(line string) tea.Cmd {
 			m.blocks, m.wrapW = nil, 0
 			m.follow = true
 		}
-		m.print(sDim.Render("  ⎿  Started a new conversation (usage totals kept)."))
+		m.print(sDim.Render("  Started a new conversation (usage totals kept)."))
 		return nil
 	case "rewind":
 		return m.openRewind()
@@ -230,6 +231,8 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		return m.openResume()
 	case "parallel", "race":
 		return m.startParallel(arg)
+	case "premium":
+		return m.premiumCmd(arg)
 	case "budget":
 		switch arg {
 		case "":
@@ -238,29 +241,29 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		default:
 			v, err := strconv.ParseFloat(strings.TrimPrefix(arg, "$"), 64)
 			if err != nil || v <= 0 {
-				m.print(sRed.Render("  ⎿  Usage: /budget 2.50  (dollars), or /budget off"))
+				m.print(sRed.Render("  Usage: /budget 2.50  (dollars), or /budget off"))
 				return nil
 			}
 			m.s.Budget = v
 		}
-		m.print(sDim.Render("  ⎿  ") + m.budgetLine() + sFaint.Render("\n     Past 80% of a cap, hard tasks use the balanced tier; at 100% cairn stops. Daily cap: budget.daily in config."))
+		m.print(sFaint.Render("  │  ") + m.budgetLine() + sFaint.Render("\n     Past 80% of a cap, hard tasks use the balanced tier; at 100% cairn stops. Daily cap: budget.daily in config."))
 		return nil
 	case "image", "img":
 		if arg == "" {
-			m.print(sDim.Render("  ⎿  Usage: /image <path>. You can also press ctrl+v with an image copied, or drag an image file into the terminal."))
+			m.print(sDim.Render("  Usage: /image <path>. You can also press ctrl+v with an image copied, or drag an image file into the terminal."))
 			return nil
 		}
 		if m.attachImage(m.s.Env.Abs(strings.Trim(arg, `'"`))) {
-			m.print(sDim.Render(fmt.Sprintf("  ⎿  Attached. It goes with your next message (%d image(s) waiting).", len(m.s.PendingImages))))
+			m.print(sDim.Render(fmt.Sprintf("  Attached. It goes with your next message (%d image(s) waiting).", len(m.s.PendingImages))))
 		} else {
-			m.print(sRed.Render("  ⎿  " + m.hint))
+			m.print(sRed.Render("  " + m.hint))
 			m.hint = ""
 		}
 		return nil
 	case "mcp":
 		var b strings.Builder
 		if len(m.s.MCP) == 0 {
-			b.WriteString(sDim.Render("  ⎿  No MCP servers connected.") + "\n")
+			b.WriteString(sDim.Render("  No MCP servers connected.") + "\n")
 			b.WriteString(sFaint.Render(`     Add one in ~/.config/cairn/config.json:  "mcp_servers": {"github": {"command": "github-mcp-server", "args": ["stdio"]}}`) + "\n")
 			b.WriteString(sFaint.Render("     Project servers in .mcp.json or .cairn/config.json need /trust first."))
 		}
@@ -281,10 +284,10 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		return nil
 	case "trust":
 		if err := config.Trust(m.s.Cwd); err != nil {
-			m.print(sRed.Render("  ⎿  " + err.Error()))
+			m.print(sRed.Render("  " + err.Error()))
 			return nil
 		}
-		m.print(sGreen.Render("  ⎿  Trusted ") + shortPath(m.s.Cwd) + sDim.Render(fmt.Sprintf(" · %d hook(s), %d MCP server(s) enabled", len(m.s.Cfg.ProjectHooks), len(m.s.Cfg.ProjectMCP))))
+		m.print(sGreen.Render("  Trusted ") + shortPath(m.s.Cwd) + sDim.Render(fmt.Sprintf(" · %d hook(s), %d MCP server(s) enabled", len(m.s.Cfg.ProjectHooks), len(m.s.Cfg.ProjectMCP))))
 		// Connect servers not already running.
 		running := map[string]bool{}
 		for _, c := range m.s.MCP {
@@ -307,43 +310,43 @@ func (m *Model) runCommand(line string) tea.Cmd {
 	case "undo":
 		p, err := m.s.Env.Undo()
 		if err != nil {
-			m.print(sDim.Render("  ⎿  " + err.Error()))
+			m.print(sDim.Render("  " + err.Error()))
 		} else {
-			m.print(sGreen.Render("  ⎿  Reverted ") + p + sFaint.Render(fmt.Sprintf(" · %d more undoable", m.s.Env.UndoDepth())))
+			m.print(sGreen.Render("  Reverted ") + p + sFaint.Render(fmt.Sprintf(" · %d more undoable", m.s.Env.UndoDepth())))
 			m.s.Pending += "<note>The user reverted cairn's last change to " + p + " with /undo.</note>\n"
 		}
 		return nil
 	case "changes", "diff":
 		ch := m.s.Env.Changes()
 		if len(ch) == 0 {
-			m.print(sDim.Render("  ⎿  No files changed yet."))
+			m.print(sDim.Render("  No files changed yet."))
 			return nil
 		}
 		var lines []string
 		for _, c := range ch {
 			lines = append(lines, fmt.Sprintf("     %s %s  %s", sGreen.Render(fmt.Sprintf("+%-4d", c.Add)), sRed.Render(fmt.Sprintf("-%-4d", c.Del)), c.Path))
 		}
-		m.print(sDim.Render("  ⎿  ") + fmt.Sprintf("%d files changed", len(ch)) + "\n" + strings.Join(lines, "\n"))
+		m.print(sFaint.Render("  │  ") + fmt.Sprintf("%d files changed", len(ch)) + "\n" + strings.Join(lines, "\n"))
 		return nil
 	case "copy":
 		text := m.lastAnswer()
 		if text == "" {
-			m.print(sDim.Render("  ⎿  Nothing to copy yet."))
+			m.print(sDim.Render("  Nothing to copy yet."))
 			return nil
 		}
 		how, err := copyText(text)
 		if err != nil {
-			m.print(sRed.Render("  ⎿  " + err.Error()))
+			m.print(sRed.Render("  " + err.Error()))
 		} else {
-			m.print(sGreen.Render("  ⎿  Copied ") + sDim.Render(fmt.Sprintf("%d characters (%s)", len(text), how)))
+			m.print(sGreen.Render("  Copied ") + sDim.Render(fmt.Sprintf("%d characters (%s)", len(text), how)))
 		}
 		return nil
 	case "export":
 		p, err := m.export(arg)
 		if err != nil {
-			m.print(sRed.Render("  ⎿  " + err.Error()))
+			m.print(sRed.Render("  " + err.Error()))
 		} else {
-			m.print(sGreen.Render("  ⎿  Saved ") + p)
+			m.print(sGreen.Render("  Saved ") + p)
 		}
 		return nil
 	case "panel", "sidebar":
@@ -353,20 +356,20 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		return nil
 	case "mouse":
 		if !m.fullscreen {
-			m.print(sDim.Render("  ⎿  Mouse scrolling is only used in full-screen mode."))
+			m.print(sDim.Render("  Mouse scrolling is only used in full-screen mode."))
 			return nil
 		}
 		m.mouse = !m.mouse
 		if m.mouse {
-			m.print(sDim.Render("  ⎿  Mouse wheel scrolls the conversation. /mouse again to select text."))
+			m.print(sDim.Render("  Mouse wheel scrolls the conversation. /mouse again to select text."))
 			return tea.EnableMouseCellMotion
 		}
-		m.print(sDim.Render("  ⎿  Mouse released: drag to select text. Scroll with pgup/pgdn or shift+↑↓."))
+		m.print(sDim.Render("  Mouse released: drag to select text. Scroll with pgup/pgdn or shift+up/down."))
 		return tea.DisableMouse
 	case "integrate":
 		self, err := os.Executable()
 		if err != nil {
-			m.print(sRed.Render("  ⎿  " + err.Error()))
+			m.print(sRed.Render("  " + err.Error()))
 			return nil
 		}
 		args := []string{"integrate"}
@@ -384,29 +387,33 @@ func (m *Model) runCommand(line string) tea.Cmd {
 			if m.s.Pin != "" {
 				cur = m.s.Pin
 			}
-			m.print(sDim.Render("  ⎿  model: ") + cur + sDim.Render("   (/model auto | fast | balanced | strong | provider/model)"))
+			m.print(sDim.Render("  model: ") + cur + sDim.Render("   (/model auto | fast | balanced | strong | provider/model)"))
 			m.print(m.routerText())
 			return nil
 		}
 		if arg == "auto" {
 			m.s.Pin = ""
 			m.dec = nil
-			m.print(sDim.Render("  ⎿  ") + "Auto-routing on: each task gets the cheapest model that can do it well.")
+			m.print(sFaint.Render("  │  ") + "Auto-routing on: each task gets the cheapest model that can do it well.")
 			return nil
 		}
 		if t, ok := config.ParseTier(arg); ok {
+			if t == config.TierMax && !m.s.Cfg.Routing.Premium {
+				m.print(sYellow.Render("  The max tier uses usage-billed models. Turn them on first with /premium on, or pin one by name (see /models)."))
+				return nil
+			}
 			if mi, ok := m.s.Router.ForTier(t); ok {
 				m.s.Pin = t.String()
-				m.print(sDim.Render("  ⎿  ") + fmt.Sprintf("Pinned to the %s tier (%s).", t, mi.ID))
+				m.print(sFaint.Render("  │  ") + fmt.Sprintf("Pinned to the %s tier (%s).", t, mi.ID))
 				return nil
 			}
 		}
 		if mi, ok := m.s.Reg.Find(arg); ok {
 			m.s.Pin = mi.ID
-			m.print(sDim.Render("  ⎿  ") + "Pinned to " + mi.ID + priceTag(mi))
+			m.print(sFaint.Render("  │  ") + "Pinned to " + mi.ID + priceTag(mi))
 			return nil
 		}
-		m.print(sRed.Render("  ⎿  Unknown model " + arg + " (see /models)"))
+		m.print(sRed.Render("  Unknown model " + arg + " (see /models)"))
 	case "models":
 		m.print(m.modelsText())
 	case "router", "routing":
@@ -415,17 +422,17 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		switch arg {
 		case "ask", "auto-edit", "plan", "yolo":
 			m.s.Mode = arg
-			m.print(sDim.Render("  ⎿  Mode: ") + arg)
+			m.print(sDim.Render("  Mode: ") + arg)
 		case "":
-			m.print(sDim.Render("  ⎿  Mode: ") + m.s.Mode + sDim.Render("  (ask | auto-edit | plan | yolo)"))
+			m.print(sDim.Render("  Mode: ") + m.s.Mode + sDim.Render("  (ask | auto-edit | plan | yolo)"))
 		default:
-			m.print(sRed.Render("  ⎿  Unknown mode " + arg))
+			m.print(sRed.Render("  Unknown mode " + arg))
 		}
 	case "agents":
 		errs := m.s.ReloadDefs()
 		m.print(m.agentsText())
 		for _, e := range errs {
-			m.print(sYellow.Render("  ⚠ " + e.Error()))
+			m.print(sYellow.Render("  " + e.Error()))
 		}
 	case "agent":
 		return m.agentCommand(arg)
@@ -433,7 +440,7 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		m.print(m.costText() + "\n" + sDim.Render("  budget: ") + m.budgetLine())
 	case "compact":
 		if m.running {
-			m.print(sYellow.Render("  ⎿  Busy; try again when the current task finishes."))
+			m.print(sYellow.Render("  Busy; try again when the current task finishes."))
 			return nil
 		}
 		m.busyLabel = "Compacting conversation with the fast model…"
@@ -443,7 +450,7 @@ func (m *Model) runCommand(line string) tea.Cmd {
 			if err := s.Compact(context.Background()); err != nil {
 				return asyncDoneMsg{err: err}
 			}
-			return asyncDoneMsg{text: sDim.Render(fmt.Sprintf("  ⎿  Compacted %d messages into a summary.", n))}
+			return asyncDoneMsg{text: sDim.Render(fmt.Sprintf("  Compacted %d messages into a summary.", n))}
 		}
 	case "init":
 		return m.startTurn("/init", initPrompt)
@@ -456,10 +463,10 @@ func (m *Model) runCommand(line string) tea.Cmd {
 			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
 			reg.Refresh(ctx)
-			return asyncDoneMsg{text: sDim.Render(fmt.Sprintf("  ⎿  %d models available.", len(reg.Models())))}
+			return asyncDoneMsg{text: sDim.Render(fmt.Sprintf("  %d models available.", len(reg.Models())))}
 		}
 	default:
-		m.print(sRed.Render("  ⎿  Unknown command /" + name + " (try /help)"))
+		m.print(sRed.Render("  Unknown command /" + name + " (try /help)"))
 	}
 	return nil
 }
@@ -475,12 +482,12 @@ func (m *Model) agentCommand(arg string) tea.Cmd {
 	}
 	if sub == "new" || sub == "create" {
 		if rest == "" {
-			m.print(sYellow.Render("  ⎿  Usage: /agent new <what the agent should do>"))
+			m.print(sYellow.Render("  Usage: /agent new <what the agent should do>"))
 			return nil
 		}
 		mi, ok := m.s.Router.ForTier(config.TierBalanced)
 		if !ok {
-			m.print(sRed.Render("  ⎿  No model available"))
+			m.print(sRed.Render("  No model available"))
 			return nil
 		}
 		m.busyLabel = "Designing agent with " + mi.Model + "…"
@@ -507,7 +514,7 @@ func (m *Model) agentCommand(arg string) tea.Cmd {
 			if len(d.Tools) > 0 {
 				tl = strings.Join(d.Tools, ", ")
 			}
-			text := sGreen.Render("  ⎿  Created agent ") + sBold.Render(d.Name) + sDim.Render(" → "+path) +
+			text := sGreen.Render("  Created agent ") + sBold.Render(d.Name) + sDim.Render(" → "+path) +
 				"\n     " + sDim.Render(d.Description) +
 				"\n     " + sFaint.Render("tier: "+tier+" · tools: "+tl+" · edit the file to tweak it") +
 				"\n     " + sFaint.Render("cairn delegates to it automatically, or run it with /agent "+d.Name+" <task>")
@@ -522,15 +529,15 @@ func (m *Model) agentCommand(arg string) tea.Cmd {
 		}
 	}
 	if !found {
-		m.print(sRed.Render("  ⎿  No agent named " + sub + " (see /agents)"))
+		m.print(sRed.Render("  No agent named " + sub + " (see /agents)"))
 		return nil
 	}
 	if rest == "" {
-		m.print(sYellow.Render("  ⎿  Usage: /agent " + sub + " <task>"))
+		m.print(sYellow.Render("  Usage: /agent " + sub + " <task>"))
 		return nil
 	}
 	if m.running {
-		m.print(sYellow.Render("  ⎿  Busy; try again when the current task finishes."))
+		m.print(sYellow.Render("  Busy; try again when the current task finishes."))
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -569,7 +576,7 @@ func (m *Model) helpText() string {
 		{"enter", "send (queues if busy)"}, {"alt+enter / ctrl+j / \\", "newline"}, {"esc", "interrupt"},
 		{"shift+tab", "cycle ask → accept edits → plan"}, {"↑ / ↓", "history"}, {"tab", "complete command"},
 		{"esc esc", "rewind to an earlier message"}, {"ctrl+v", "paste an image"},
-		{"pgup / pgdn · wheel", "scroll the conversation"}, {"shift+↑ / ↓", "scroll 3 lines"}, {"ctrl+end", "jump to latest"},
+		{"pgup / pgdn · wheel", "scroll the conversation"}, {"shift+up / down", "scroll 3 lines"}, {"ctrl+end", "jump to latest"},
 		{"ctrl+t", "side panel"}, {"ctrl+l", "redraw"}, {"ctrl+c ×2", "quit"},
 	}
 	for _, k := range keys {
@@ -589,14 +596,22 @@ func (m *Model) routerText() string {
 		config.TierFast:     "lookups, explanations, small edits, subagent searches, compaction",
 		config.TierBalanced: "typical coding: features, fixes, tests",
 		config.TierStrong:   "architecture, hard debugging, refactors, reviews, retries after failure",
+		config.TierMax:      "the hardest work only, billed to your cloud credits (usage-based)",
 	}
 	for _, t := range sortedTiers() {
 		mi, ok := tbl[t]
+		if t == config.TierMax && !ok {
+			if !m.s.Reg.HasPremium() {
+				continue
+			}
+			b.WriteString("    " + tierStyle(t).Render(lipgloss.NewStyle().Width(12).Render(t.String())) + sFaint.Render("off. Usage-billed; turn on with /premium on") + "\n")
+			continue
+		}
 		name := sRed.Render("unavailable")
 		if ok {
 			name = mi.ID + sFaint.Render(priceTag(mi))
 		}
-		b.WriteString("    " + tierStyle(t).Render(lipgloss.NewStyle().Width(12).Render(t.Icon()+" "+t.String())) + name + "\n")
+		b.WriteString("    " + tierStyle(t).Render(lipgloss.NewStyle().Width(12).Render(t.String())) + name + "\n")
 		b.WriteString("    " + strings.Repeat(" ", 12) + sFaint.Render(desc[t]) + "\n")
 	}
 	b.WriteString(sFaint.Render("    Override per tier in ~/.config/cairn/config.json → routing.fast / balanced / strong"))
@@ -627,7 +642,7 @@ func (m *Model) modelsText() string {
 				b.WriteString(sFaint.Render(fmt.Sprintf("    … %d more (use /model %s/<name>)\n", len(list)-shown, p)))
 				break
 			}
-			b.WriteString("    " + tierStyle(mi.Tier).Render(mi.Tier.Icon()) + " " + mi.Model + sFaint.Render(priceTag(mi)) + "\n")
+			b.WriteString("    " + tierStyle(mi.Tier).Render(lipgloss.NewStyle().Width(9).Render(mi.Tier.String())) + mi.Model + sFaint.Render(priceTag(mi)) + "\n")
 			shown++
 		}
 	}
@@ -662,14 +677,14 @@ func (m *Model) agentsText() string {
 func (m *Model) costText() string {
 	stats := m.s.StatsList()
 	if len(stats) == 0 {
-		return sDim.Render("  ⎿  No usage yet.")
+		return sDim.Render("  No usage yet.")
 	}
 	var b strings.Builder
 	b.WriteString(sBold.Render("  Usage by model") + "\n")
 	for _, st := range stats {
 		u := st.Usage
 		b.WriteString(fmt.Sprintf("    %s %-40s %4d calls  %8s in  %7s out  %8s cached  %s\n",
-			tierStyle(st.Tier).Render(st.Tier.Icon()), st.Model, st.Calls,
+			tierStyle(st.Tier).Render(fmt.Sprintf("%-8s", st.Tier)), st.Model, st.Calls,
 			fmtTokens(u.InputTokens+u.CacheWriteTokens), fmtTokens(u.OutputTokens), fmtTokens(u.CacheReadTokens), fmtCost(st.Cost)))
 	}
 	cost, base, _ := m.s.Totals()
@@ -687,7 +702,7 @@ func (m *Model) doctorText() string {
 		b.WriteString(sRed.Render("    none detected") + "\n")
 	}
 	for _, st := range m.s.Reg.Status {
-		b.WriteString("    " + sGreen.Render("✓ ") + lipgloss.NewStyle().Width(14).Render(st.Name) + sFaint.Render(lipgloss.NewStyle().Width(7).Render(st.Kind)) + sDim.Render(st.Detail) + "\n")
+		b.WriteString("    " + lipgloss.NewStyle().Width(14).Render(st.Name) + sFaint.Render(lipgloss.NewStyle().Width(7).Render(st.Kind)) + sDim.Render(st.Detail) + "\n")
 	}
 	b.WriteString(sDim.Render(`
     API keys:   ANTHROPIC_API_KEY (or ` + "`ant auth login`" + `), OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY,
@@ -696,4 +711,47 @@ func (m *Model) doctorText() string {
     CLIs:       claude, codex, gemini, opencode, cursor-agent, aider on PATH (use /model claude-cli/default)
     Config:     ` + config.ConfigDir() + "/config.json"))
 	return b.String()
+}
+
+// premiumCmd shows or changes whether routing may use usage-billed models.
+func (m *Model) premiumCmd(arg string) tea.Cmd {
+	switch strings.ToLower(arg) {
+	case "on", "off":
+		on := strings.EqualFold(arg, "on")
+		if on && !m.s.Reg.HasPremium() {
+			m.print(sYellow.Render("  No usage-billed model is available. It needs an Anthropic API key or `ant auth login` with cloud credits."))
+			return nil
+		}
+		m.s.Cfg.Routing.Premium = on
+		if err := config.SetUserRouting("premium", on); err != nil {
+			m.print(sRed.Render("  Couldn't save the setting: " + err.Error()))
+		}
+		if on {
+			m.print(sDim.Render("  Usage-billed models are on. The hardest tasks (and retries after a strong-tier failure) go to ") + sBold.Render(m.maxModelName()) + sDim.Render(". It bills your cloud credits; /budget still applies."))
+		} else {
+			m.print(sDim.Render("  Usage-billed models are off. Routing stays on fast, balanced and strong."))
+		}
+	case "":
+		state := "off"
+		if m.s.Cfg.Routing.Premium {
+			state = "on"
+		}
+		if !m.s.Reg.HasPremium() {
+			m.print(sDim.Render("  No usage-billed model available. It needs an Anthropic API key or `ant auth login` with cloud credits."))
+			return nil
+		}
+		m.print(sDim.Render("  Usage-billed models: ") + sBold.Render(state) + sDim.Render(" ("+m.maxModelName()+"). /premium on or /premium off. Pin one directly with /model max."))
+	default:
+		m.print(sRed.Render("  Usage: /premium on | off"))
+	}
+	return nil
+}
+
+func (m *Model) maxModelName() string {
+	for _, mi := range m.s.Reg.Models() {
+		if mi.Premium {
+			return mi.Model + priceTag(mi)
+		}
+	}
+	return "premium model"
 }

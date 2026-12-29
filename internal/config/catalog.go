@@ -12,6 +12,9 @@ const (
 	TierFast Tier = iota
 	TierBalanced
 	TierStrong
+	// TierMax is for usage-billed premium models (for example Claude Fable).
+	// It is never picked unless routing.premium is on.
+	TierMax
 )
 
 func (t Tier) String() string {
@@ -20,19 +23,10 @@ func (t Tier) String() string {
 		return "fast"
 	case TierStrong:
 		return "strong"
+	case TierMax:
+		return "max"
 	default:
 		return "balanced"
-	}
-}
-
-func (t Tier) Icon() string {
-	switch t {
-	case TierFast:
-		return "⚡"
-	case TierStrong:
-		return "◆"
-	default:
-		return "◇"
 	}
 }
 
@@ -44,6 +38,8 @@ func ParseTier(s string) (Tier, bool) {
 		return TierBalanced, true
 	case "strong", "opus", "large", "smart", "best":
 		return TierStrong, true
+	case "max", "fable", "premium", "usage":
+		return TierMax, true
 	}
 	return TierBalanced, false
 }
@@ -61,6 +57,7 @@ type ModelInfo struct {
 	Context   int64   `json:"context,omitempty"`
 	Local     bool    `json:"local,omitempty"`
 	Agentic   bool    `json:"agentic,omitempty"` // external CLI agent
+	Premium   bool    `json:"premium,omitempty"` // usage-billed; only routed to when routing.premium is on
 	Source    string  `json:"source,omitempty"`  // "catalog" | "discovered" | "config"
 }
 
@@ -82,6 +79,8 @@ var builtinCatalog = []ModelInfo{
 	{Provider: "anthropic", Model: "claude-haiku-5-5", Tier: TierFast, In: 0.10, Out: 0.50, CacheRead: 0.01, Context: 1_000_000},
 	{Provider: "anthropic", Model: "claude-sonnet-5-5", Tier: TierBalanced, In: 2, Out: 10, CacheRead: 0.10, Context: 1_000_000},
 	{Provider: "anthropic", Model: "claude-opus-5-5", Tier: TierStrong, In: 4, Out: 20, CacheRead: 0.20, Context: 1_000_000},
+
+	{Provider: "anthropic", Model: "claude-fable-5-2", Tier: TierMax, Premium: true, In: 8, Out: 40, CacheRead: 0.20, Context: 1_000_000},
 
 	{Provider: "openai", Model: "gpt-5.4-nano", Tier: TierFast, In: 0.20, Out: 1.25, Context: 400_000},
 	{Provider: "openai", Model: "gpt-5.4-mini", Tier: TierBalanced, In: 0.75, Out: 4.50, Context: 400_000},

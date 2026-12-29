@@ -258,23 +258,23 @@ func runHeadless(s *agent.Session, prompt string) int {
 	emit := func(e agent.Event) {
 		switch e.Kind {
 		case agent.EvTurnStart:
-			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("%s %s · %s · %s", e.Decision.Tier.Icon(), e.Decision.Tier, e.Decision.Model.ID, e.Decision.Reason)))
+			fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("%s · %s · %s", e.Decision.Tier, e.Decision.Model.ID, e.Decision.Reason)))
 		case agent.EvText:
 			if e.Agent == "" {
 				fmt.Print(e.Text)
 			}
 		case agent.EvToolEnd:
 			if e.Agent == "" {
-				mark := "✓"
+				mark := "ok"
 				if e.Result.IsError {
-					mark = "✗"
+					mark = "error"
 				}
 				fmt.Fprintln(os.Stderr, dim(fmt.Sprintf("\n%s %s · %s", mark, e.Label, e.Result.Display)))
 			}
 		case agent.EvExternal:
 			fmt.Fprintln(os.Stderr, dim("\n• "+e.Label+" "+e.Text))
 		case agent.EvNotice:
-			fmt.Fprintln(os.Stderr, "⚠", e.Text)
+			fmt.Fprintln(os.Stderr, "warning:", e.Text)
 		case agent.EvPermission:
 			fmt.Fprintln(os.Stderr, dim("denied (non-interactive; use --mode auto-edit or --yolo): "+e.Perm.Label))
 			e.Perm.Reply <- agent.PermReply{Decision: agent.PermDeny, Feedback: "Running non-interactively; this action is not permitted. Do what you can without it and explain what's left."}
@@ -301,11 +301,13 @@ func runHeadless(s *agent.Session, prompt string) int {
 func printModels(s *agent.Session) {
 	tbl := s.Router.Table()
 	fmt.Println("Routing:")
-	for _, t := range []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong} {
+	for _, t := range []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong, config.TierMax} {
 		if m, ok := tbl[t]; ok {
-			fmt.Printf("  %s %-9s → %s\n", t.Icon(), t, m.ID)
-		} else {
-			fmt.Printf("  %s %-9s → (none)\n", t.Icon(), t)
+			fmt.Printf("  %-9s %s\n", t, m.ID)
+		} else if t != config.TierMax {
+			fmt.Printf("  %-9s (none)\n", t)
+		} else if s.Reg.HasPremium() {
+			fmt.Printf("  %-9s off (usage-billed; turn on with /premium on or routing.premium)\n", t)
 		}
 	}
 	fmt.Println("\nAvailable models:")
@@ -319,7 +321,10 @@ func printModels(s *agent.Session) {
 		case m.Priced():
 			price = fmt.Sprintf("$%g / $%g per M tokens", m.In, m.Out)
 		}
-		fmt.Printf("  %s %-50s %-9s %s\n", m.Tier.Icon(), m.ID, m.Tier, price)
+		if m.Premium {
+			price += " (usage-billed)"
+		}
+		fmt.Printf("  %-50s %-9s %s\n", m.ID, m.Tier, price)
 	}
 }
 
@@ -328,7 +333,7 @@ func printDoctor(s *agent.Session) {
 		fmt.Println("No providers detected.")
 	}
 	for _, st := range s.Reg.Status {
-		fmt.Printf("  ✓ %-14s %-6s %s\n", st.Name, st.Kind, st.Detail)
+		fmt.Printf("  %-14s %-6s %s\n", st.Name, st.Kind, st.Detail)
 	}
 	fmt.Printf("\nconfig: %s/config.json\n", config.ConfigDir())
 	fmt.Println("Set any of: ANTHROPIC_API_KEY (or `ant auth login`), OPENAI_API_KEY, GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY, DEEPSEEK_API_KEY, XAI_API_KEY, MISTRAL_API_KEY, TOGETHER_API_KEY, CEREBRAS_API_KEY; run Ollama or LM Studio; or install claude/codex/gemini CLIs.")
@@ -369,8 +374,8 @@ func runIntegrate(args []string) int {
 	if p, err := filepath.EvalSymlinks(self); err == nil {
 		self = p
 	}
-	ok := "\x1b[32m✓\x1b[0m"
-	bad := "\x1b[31m✗\x1b[0m"
+	ok := "\x1b[32mok\x1b[0m"
+	bad := "\x1b[31mfail\x1b[0m"
 	dim := func(s string) string { return "\x1b[2m" + s + "\x1b[0m" }
 	want := map[string]bool{}
 	for _, n := range names {

@@ -71,7 +71,7 @@ func (st *stream) emit(e agent.Event) {
 	switch e.Kind {
 	case agent.EvTurnStart:
 		d := e.Decision
-		st.send(map[string]any{"k": "route", "tier": d.Tier.String(), "icon": d.Tier.Icon(), "model": d.Model.ID, "reason": d.Reason, "effort": string(d.Effort)})
+		st.send(map[string]any{"k": "route", "tier": d.Tier.String(), "model": d.Model.ID, "reason": d.Reason, "effort": string(d.Effort)})
 	case agent.EvThinking:
 		if !main {
 			return

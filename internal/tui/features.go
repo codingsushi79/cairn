@@ -95,7 +95,7 @@ func (m *Model) renderPicker(w int) string {
 	if len(p.items) > maxRows {
 		b.WriteString(sFaint.Render(fmt.Sprintf("  %d of %d", p.sel+1, len(p.items))) + "\n")
 	}
-	b.WriteString("\n" + sFaint.Render("↑↓ choose · enter select · esc cancel"))
+	b.WriteString("\n" + sFaint.Render("up/down choose · enter select · esc cancel"))
 	return lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cAccent).Padding(0, 1).Width(w-2).Render(b.String()) + "\n"
 }
 
@@ -104,7 +104,7 @@ func (m *Model) renderPicker(w int) string {
 func (m *Model) openRewind() tea.Cmd {
 	cps := m.s.Checkpoints
 	if len(cps) == 0 {
-		m.print(sDim.Render("  ⎿  Nothing to rewind yet."))
+		m.print(sDim.Render("  Nothing to rewind yet."))
 		return nil
 	}
 	var items []pickItem
@@ -149,7 +149,7 @@ func (m *Model) doRewind(i int, files bool) {
 	prompt := m.s.Checkpoints[i].Prompt
 	reverted, err := m.s.Rewind(i, files)
 	if err != nil {
-		m.print(sRed.Render("  ⎿  " + err.Error()))
+		m.print(sRed.Render("  " + err.Error()))
 		return
 	}
 	if m.fullscreen && i < len(m.cpBlocks) {
@@ -161,7 +161,7 @@ func (m *Model) doRewind(i int, files bool) {
 	if len(reverted) > 0 {
 		msg += fmt.Sprintf(" and %d file(s): %s", len(reverted), strings.Join(reverted, ", "))
 	}
-	m.print(sGreen.Render("  ⎿  " + msg))
+	m.print(sGreen.Render("  " + msg))
 	m.input.SetValue(prompt)
 	m.input.CursorEnd()
 	m.afterInput()
@@ -205,7 +205,7 @@ func (m *Model) openResume() tea.Cmd {
 		}
 	}
 	if len(items) == 0 {
-		m.print(sDim.Render("  ⎿  No saved sessions yet."))
+		m.print(sDim.Render("  No saved sessions yet."))
 		return nil
 	}
 	m.openPicker(&picker{
@@ -219,10 +219,10 @@ func (m *Model) openResume() tea.Cmd {
 			_ = m.s.Save()
 			fresh := m.freshSession()
 			if si.Cwd != m.s.Cwd {
-				m.print(sYellow.Render("  ⎿  That session was in " + shortPath(si.Cwd) + "; it continues here in " + shortPath(m.s.Cwd)))
+				m.print(sYellow.Render("  That session was in " + shortPath(si.Cwd) + "; it continues here in " + shortPath(m.s.Cwd)))
 			}
 			if err := fresh.LoadFile(si.Path); err != nil {
-				m.print(sRed.Render("  ⎿  " + err.Error()))
+				m.print(sRed.Render("  " + err.Error()))
 				return nil
 			}
 			m.s = fresh
@@ -273,14 +273,14 @@ func (m *Model) replayHistory() {
 			m.textStarted = false
 		case msg.Role == llm.RoleAssistant:
 			for _, c := range msg.ToolCalls {
-				m.print(sDim.Render("⏺ " + c.Name))
+				m.print(sDim.Render("  " + c.Name))
 			}
 			if strings.TrimSpace(msg.Text) != "" {
 				m.print(m.renderMarkdown(msg.Text))
 			}
 		}
 	}
-	m.print(sDim.Render(fmt.Sprintf("\n  ⎿  Resumed %q (%d messages)", m.s.Title, len(m.s.Messages))))
+	m.print(sDim.Render(fmt.Sprintf("\n  Resumed %q (%d messages)", m.s.Title, len(m.s.Messages))))
 }
 
 var contextRE = regexp.MustCompile(`(?s)<(shell|file|directory|hooks|note)[^>]*>.*?</(shell|file|directory|hooks|note)>\s*`)
@@ -398,15 +398,15 @@ func parseParallel(arg string) (models []string, task string) {
 func (m *Model) startParallel(arg string) tea.Cmd {
 	models, task := parseParallel(arg)
 	if task == "" {
-		m.print(sDim.Render("  ⎿  Usage: /parallel [2-4 | model,model,…] <task>   e.g. /parallel fix the flaky login test"))
+		m.print(sDim.Render("  Usage: /parallel [2-4 | model,model,…] <task>   e.g. /parallel fix the flaky login test"))
 		return nil
 	}
 	if m.running {
-		m.print(sYellow.Render("  ⎿  Wait for the current turn to finish (or esc)."))
+		m.print(sYellow.Render("  Wait for the current turn to finish (or esc)."))
 		return nil
 	}
 	if _, err := agent.RepoRoot(m.s.Cwd); err != nil {
-		m.print(sRed.Render("  ⎿  " + err.Error()))
+		m.print(sRed.Render("  " + err.Error()))
 		return nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -430,7 +430,7 @@ func (m *Model) finishParallel(msg parallelDoneMsg) tea.Cmd {
 		}
 	}
 	if msg.err != nil {
-		m.print(sRed.Render("  ✗ " + msg.err.Error()))
+		m.print(sRed.Render("  error: " + msg.err.Error()))
 		return nil
 	}
 	var items []pickItem
@@ -442,10 +442,10 @@ func (m *Model) finishParallel(msg parallelDoneMsg) tea.Cmd {
 		}
 		head := fmt.Sprintf("\n%s %s", sAccent.Render(fmt.Sprintf("Attempt %d", a.Index)), sDim.Render(fmt.Sprintf("%s · %s · %s", model, fmtDuration(a.Took), fmtCost(a.Cost))))
 		if a.Err != nil {
-			m.print(head + "\n" + sRed.Render("  ⎿  "+a.Err.Error()))
+			m.print(head + "\n" + sRed.Render("  "+a.Err.Error()))
 			continue
 		}
-		body := sDim.Render("  ⎿  ") + fmt.Sprintf("%d files ", a.Files) + sGreen.Render(fmt.Sprintf("+%d", a.Add)) + " " + sRed.Render(fmt.Sprintf("-%d", a.Del))
+		body := sFaint.Render("  │  ") + fmt.Sprintf("%d files ", a.Files) + sGreen.Render(fmt.Sprintf("+%d", a.Add)) + " " + sRed.Render(fmt.Sprintf("-%d", a.Del))
 		if stat := strings.TrimSpace(a.Stat); stat != "" {
 			body += "\n" + sFaint.Render(indentTail("     "+stat, "     "))
 		}
@@ -462,7 +462,7 @@ func (m *Model) finishParallel(msg parallelDoneMsg) tea.Cmd {
 		go m.s.CleanupAttempts(msg.attempts, keep)
 	}
 	if len(usable) == 0 {
-		m.print(sDim.Render("\n  ⎿  No attempt changed any files."))
+		m.print(sDim.Render("\n  No attempt changed any files."))
 		cleanup("")
 		return nil
 	}
@@ -475,27 +475,27 @@ func (m *Model) finishParallel(msg parallelDoneMsg) tea.Cmd {
 			case i < len(usable):
 				a := usable[i]
 				if err := m.s.ApplyAttempt(a); err != nil {
-					m.print(sRed.Render("  ⎿  " + err.Error()))
+					m.print(sRed.Render("  " + err.Error()))
 					cleanup(a.Branch)
 					return nil
 				}
-				m.print(sGreen.Render(fmt.Sprintf("  ⎿  Applied attempt %d", a.Index)) + sDim.Render(" · /undo or /rewind reverts it"))
+				m.print(sGreen.Render(fmt.Sprintf("  Applied attempt %d", a.Index)) + sDim.Render(" · /undo or /rewind reverts it"))
 				m.s.Pending += fmt.Sprintf("<parallel task=%q>\nThe user ran %d attempts in parallel and applied attempt %d (%s). Its report:\n%s\n</parallel>\n", msg.task, len(msg.attempts), a.Index, a.Used, clipString(a.Report, 4000))
 				cleanup("")
 			case i == len(usable):
-				m.print(sDim.Render("  ⎿  Discarded all attempts."))
+				m.print(sDim.Render("  Discarded all attempts."))
 				cleanup("")
 			default:
 				var br []string
 				for _, a := range msg.attempts {
 					br = append(br, a.Branch)
 				}
-				m.print(sDim.Render("  ⎿  Kept branches: " + strings.Join(br, " ") + " (worktrees in " + shortPath(filepath.Dir(msg.attempts[0].Dir)) + ")"))
+				m.print(sDim.Render("  Kept branches: " + strings.Join(br, " ") + " (worktrees in " + shortPath(filepath.Dir(msg.attempts[0].Dir)) + ")"))
 			}
 			return nil
 		},
 		onCancel: func() tea.Cmd {
-			m.print(sDim.Render("  ⎿  Discarded all attempts."))
+			m.print(sDim.Render("  Discarded all attempts."))
 			cleanup("")
 			return nil
 		},
@@ -584,7 +584,7 @@ func (m *Model) learnedTable() string {
 		tier, reason, _ := strings.Cut(k, "|")
 		line := fmt.Sprintf("    %-9s %-34s %d/%d", tier, truncate(reason, 34), v[0], v[1])
 		if v[1] >= 4 && float64(v[0])/float64(v[1]) >= 0.4 && tier != "strong" {
-			b.WriteString(sYellow.Render(line+"  ↑ escalated") + "\n")
+			b.WriteString(sYellow.Render(line+"  escalated") + "\n")
 		} else {
 			b.WriteString(sDim.Render(line) + "\n")
 		}

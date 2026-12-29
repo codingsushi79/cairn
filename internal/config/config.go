@@ -25,6 +25,11 @@ type RoutingConfig struct {
 	Fast     string `json:"fast,omitempty"`
 	Balanced string `json:"balanced,omitempty"`
 	Strong   string `json:"strong,omitempty"`
+	// Max is the usage-billed premium model (default claude-fable-5-2).
+	Max string `json:"max,omitempty"`
+	// Premium lets the router use usage-billed models for the hardest work.
+	// Off by default because these bill against cloud credits.
+	Premium bool `json:"premium,omitempty"`
 	// Provider preference order when several can serve a tier.
 	Prefer []string `json:"prefer,omitempty"`
 	// Use local models (Ollama, LM Studio) for the fast tier when present.
@@ -175,6 +180,12 @@ func merge(dst, src *Config) {
 	if r.Strong != "" {
 		dst.Routing.Strong = r.Strong
 	}
+	if r.Max != "" {
+		dst.Routing.Max = r.Max
+	}
+	if r.Premium {
+		dst.Routing.Premium = true
+	}
 	if len(r.Prefer) > 0 {
 		dst.Routing.Prefer = r.Prefer
 	}
@@ -279,4 +290,27 @@ func (c *Config) ActiveHooks(dir string) []Hook {
 		h = append(h, c.ProjectHooks...)
 	}
 	return h
+}
+
+// SetUserRouting persists one routing option in the user config file,
+// keeping every other setting as it is.
+func SetUserRouting(key string, val any) error {
+	path := filepath.Join(ConfigDir(), "config.json")
+	doc := map[string]any{}
+	if b, err := os.ReadFile(path); err == nil {
+		if err := json.Unmarshal(b, &doc); err != nil {
+			return &os.PathError{Op: "parse", Path: path, Err: err}
+		}
+	}
+	routing, _ := doc["routing"].(map[string]any)
+	if routing == nil {
+		routing = map[string]any{}
+	}
+	routing[key] = val
+	doc["routing"] = routing
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(doc, "", "  ")
+	return os.WriteFile(path, append(b, '\n'), 0o644)
 }

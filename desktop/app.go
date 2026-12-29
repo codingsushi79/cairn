@@ -18,6 +18,7 @@ import (
 
 	"github.com/codingsushi79/cairn/internal/agent"
 	"github.com/codingsushi79/cairn/internal/config"
+	"github.com/codingsushi79/cairn/internal/update"
 )
 
 // App is bound to the page: its exported methods are callable from app.js.
@@ -32,6 +33,9 @@ type App struct {
 	perms   map[string]*agent.PermRequest
 	prefs   prefs
 	files   []string // project file list for @ mentions, cached
+
+	updating bool
+	pending  *update.DesktopRelease // newest release found, if any
 }
 
 type prefs struct {
@@ -39,6 +43,9 @@ type prefs struct {
 	Recent  []string `json:"recent,omitempty"`
 	Mode    string   `json:"mode,omitempty"`
 	Model   string   `json:"model,omitempty"`
+	// Updates: auto-check is on unless NoAutoUpdate; LastCheck is unix seconds.
+	NoAutoUpdate bool  `json:"no_auto_update,omitempty"`
+	LastCheck    int64 `json:"last_check,omitempty"`
 }
 
 func NewApp() *App { return &App{perms: map[string]*agent.PermRequest{}} }
@@ -63,6 +70,7 @@ func (a *App) startup(ctx context.Context) {
 			}
 		}
 	}
+	go a.autoCheck()
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -204,11 +212,13 @@ func (a *App) Init() map[string]any {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := map[string]any{
-		"version":   Version,
-		"os":        runtime.GOOS,
-		"recent":    a.recentList(),
-		"chromaCSS": chromaCSS(),
-		"configDir": config.ConfigDir(),
+		"version":    Version,
+		"os":         runtime.GOOS,
+		"recent":     a.recentList(),
+		"chromaCSS":  chromaCSS(),
+		"configDir":  config.ConfigDir(),
+		"autoUpdate": !a.prefs.NoAutoUpdate,
+		"canUpdate":  Version != "dev" && runtime.GOOS == "darwin" && bundleOK(),
 	}
 	if a.s != nil {
 		out["state"] = a.stateLocked()
@@ -428,6 +438,19 @@ func (a *App) SetModel(pin string) {
 	a.savePrefs()
 	a.mu.Unlock()
 	a.pushState()
+}
+
+// SetPremium turns routing to usage-billed models (such as Claude Fable) on
+// or off, and remembers the choice.
+func (a *App) SetPremium(on bool) error {
+	a.mu.Lock()
+	if a.s != nil {
+		a.s.Cfg.Routing.Premium = on
+	}
+	a.mu.Unlock()
+	err := config.SetUserRouting("premium", on)
+	a.pushState()
+	return err
 }
 
 // SetBudget caps this chat's spend in dollars; 0 removes the cap.
@@ -709,8 +732,11 @@ func (a *App) stateLocked() map[string]any {
 	cost, baseline, u := s.Totals()
 	var routing []map[string]any
 	tbl := s.Router.Table()
-	for _, t := range []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong} {
-		row := map[string]any{"tier": t.String(), "icon": t.Icon()}
+	for _, t := range []config.Tier{config.TierFast, config.TierBalanced, config.TierStrong, config.TierMax} {
+		if _, ok := tbl[t]; !ok && t == config.TierMax {
+			continue // only shown when a usage-billed model is available
+		}
+		row := map[string]any{"tier": t.String()}
 		if m, ok := tbl[t]; ok {
 			row["model"] = m.ID
 			row["local"] = m.Local
@@ -759,6 +785,8 @@ func (a *App) stateLocked() map[string]any {
 		"canRewind": len(s.Checkpoints) > 0,
 		"images":    a.chipsLocked(),
 		"providers": providerList(s.Reg),
+		"premium":   s.Cfg.Routing.Premium,
+		"premiumOK": s.Reg.HasPremium(),
 	}
 }
 
