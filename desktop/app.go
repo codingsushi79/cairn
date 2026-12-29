@@ -43,6 +43,10 @@ type prefs struct {
 	Recent  []string `json:"recent,omitempty"`
 	Mode    string   `json:"mode,omitempty"`
 	Model   string   `json:"model,omitempty"`
+	Writer  string   `json:"writer,omitempty"`
+	// SetupVersion is the app version that last installed the CLI and
+	// connected the other AI CLIs.
+	SetupVersion string `json:"setup_version,omitempty"`
 	// Updates: auto-check is on unless NoAutoUpdate; LastCheck is unix seconds.
 	NoAutoUpdate bool  `json:"no_auto_update,omitempty"`
 	LastCheck    int64 `json:"last_check,omitempty"`
@@ -70,6 +74,7 @@ func (a *App) startup(ctx context.Context) {
 			}
 		}
 	}
+	go a.setupCLIs()
 	go a.autoCheck()
 }
 
@@ -139,8 +144,9 @@ func (a *App) applyPrefs(s *agent.Session) {
 		s.Mode = a.prefs.Mode
 	}
 	if a.prefs.Model != "" && a.prefs.Model != "auto" {
-		s.Pin = a.prefs.Model
+		s.SetPin(a.prefs.Model)
 	}
+	s.SetWriter(a.prefs.Writer)
 }
 
 func (a *App) connectMCP(s *agent.Session) {
@@ -167,7 +173,9 @@ func pushRecent(list []string, dir string) []string {
 func (a *App) fresh() *agent.Session {
 	old := a.s
 	s := agent.NewSession(old.Cwd, old.Cfg, old.Reg)
-	s.Mode, s.Pin, s.Budget, s.MCP, s.OnHook = old.Mode, old.Pin, old.Budget, old.MCP, old.OnHook
+	s.Mode, s.Budget, s.MCP, s.OnHook = old.Mode, old.Budget, old.MCP, old.OnHook
+	s.SetPin(old.LivePin())
+	s.SetWriter(old.LiveWriter())
 	return s
 }
 
@@ -429,12 +437,21 @@ func (a *App) SetMode(mode string) {
 func (a *App) SetModel(pin string) {
 	a.mu.Lock()
 	if a.s != nil {
-		a.s.Pin = pin
-		if pin == "auto" {
-			a.s.Pin = ""
-		}
+		a.s.SetPin(pin)
 	}
 	a.prefs.Model = pin
+	a.savePrefs()
+	a.mu.Unlock()
+	a.pushState()
+}
+
+// SetWriter picks the model that writes final replies ("off" for none).
+func (a *App) SetWriter(w string) {
+	a.mu.Lock()
+	if a.s != nil {
+		a.s.SetWriter(w)
+	}
+	a.prefs.Writer = w
 	a.savePrefs()
 	a.mu.Unlock()
 	a.pushState()
@@ -756,9 +773,13 @@ func (a *App) stateLocked() map[string]any {
 	for _, c := range s.MCP {
 		mcp = append(mcp, c.Name)
 	}
-	pin := s.Pin
+	pin := s.LivePin()
 	if pin == "" {
 		pin = "auto"
+	}
+	writer := s.LiveWriter()
+	if writer == "" {
+		writer = "off"
 	}
 	return map[string]any{
 		"sid":       s.ID,
@@ -769,6 +790,7 @@ func (a *App) stateLocked() map[string]any {
 		"branch":    gitBranch(s.Cwd),
 		"mode":      s.Mode,
 		"pin":       pin,
+		"writer":    writer,
 		"running":   a.running,
 		"routing":   routing,
 		"cost":      cost,

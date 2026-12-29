@@ -669,8 +669,17 @@ $('#modelbtn').onclick = e => {
   if (S && S.premiumOK) {
     items.push({sep: true}, {value: '__premium', label: S.premium ? 'Usage-billed models: on' : 'Use usage-billed models', desc: S.premium ? 'Fable handles the hardest tasks. Click to turn off' : 'Let hard tasks use Fable, billed to your cloud credits', icon: `<span class="dot t-max"></span>`, cur: !!S.premium});
   }
-  openMenu(e.currentTarget, items, v => v === '__premium' ? setPremium(!S.premium) : setModel(v));
+  items.push({sep: true}, {head: 'Writer (composes the final reply)'});
+  const wr = (S && S.writer) || 'off';
+  items.push({value: '__w:off', label: 'Same model', desc: 'The working model writes its own replies', icon: svg('i-sparkle', 15), cur: wr === 'off'});
+  for (const r of (S && S.routing) || []) if (r.model && (r.tier !== 'max' || (S && S.premium))) items.push({value: '__w:' + r.tier, label: `${cap(r.tier)} writes`, desc: shortModel(r.model), icon: `<span class="dot t-${esc(r.tier)}"></span>`, cur: wr === r.tier});
+  openMenu(e.currentTarget, items, v => v === '__premium' ? setPremium(!S.premium) : v.startsWith('__w:') ? setWriter(v.slice(4)) : setModel(v));
 };
+function setWriter(w) {
+  if (!S) return;
+  S.writer = w;
+  api().SetWriter(w).then(() => toast(w === 'off' ? 'The working model writes its own replies.' : `Final replies will be written by the ${w} tier. You can switch the working model any time, even mid-task.`)).catch(fail);
+}
 function setPremium(on) {
   if (!S) return;
   S.premium = on;

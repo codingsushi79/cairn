@@ -26,6 +26,15 @@ Darwin)
   lipo -create -output "$APP/Contents/MacOS/Cairn" dist/cairn-desktop-arm64 dist/cairn-desktop-amd64
   rm dist/cairn-desktop-arm64 dist/cairn-desktop-amd64
 
+  # The CLI rides along inside the app, so installing the app also gives
+  # the terminal command and the MCP server other AI CLIs connect to.
+  for arch in arm64 amd64; do
+    CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -trimpath \
+      -ldflags "-s -w -X github.com/codingsushi79/cairn/internal/tui.Version=${VERSION}" -o "dist/cairn-cli-$arch" .
+  done
+  lipo -create -output "$APP/Contents/Resources/cairn" dist/cairn-cli-arm64 dist/cairn-cli-amd64
+  rm dist/cairn-cli-arm64 dist/cairn-cli-amd64
+
   # Icon
   ICONSET=dist/cairn.iconset
   rm -rf "$ICONSET" && mkdir -p "$ICONSET"

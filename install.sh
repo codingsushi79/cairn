@@ -73,6 +73,12 @@ case ":$PATH:" in
   *":$DIR:"*) ;;
   *) say "add it to your PATH:  export PATH=\"$DIR:\$PATH\"" ;;
 esac
+# Give every installed AI CLI (Claude Code, Codex, Gemini CLI, Cursor,
+# opencode) cairn's tools and skill right away.
+if [ "${CAIRN_NO_INTEGRATE:-}" != 1 ]; then
+  say "connecting to your installed AI CLIs"
+  "$DIR/cairn" integrate || true
+fi
 cat <<'EOF'
 
   Next: give cairn a model, any of

@@ -1157,12 +1157,15 @@ func (m *Model) statusBar(w int) string {
 	}
 
 	var parts []string
-	if m.s.Pin != "" {
-		parts = append(parts, sYellow.Render("pinned: "+m.s.Pin))
+	if pin := m.s.LivePin(); pin != "" {
+		parts = append(parts, sYellow.Render("pinned: "+pin))
 	} else if m.dec != nil {
 		parts = append(parts, tierStyle(m.dec.Tier).Render(m.dec.Model.Model))
 	} else {
 		parts = append(parts, sDim.Render("auto-routing"))
+	}
+	if w := m.s.LiveWriter(); w != "" {
+		parts = append(parts, sDim.Render("writer: "+w))
 	}
 	cost, base, u := m.s.Totals()
 	if tok := u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens; tok > 0 {

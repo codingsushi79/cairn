@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"strings"
@@ -37,8 +38,8 @@ Usage:
   cairn agents                 list agents
   cairn agents new "<desc>"    create an agent from a description
   cairn init                   write a starter ~/.config/cairn/config.json
-  cairn integrate [agent…]     give Claude Code, Codex, Gemini CLI, Cursor, opencode
-                               cairn's tools (--status, --remove)
+  cairn integrate [agent…]     give every installed AI CLI (Claude Code, Codex, Gemini CLI,
+                               Cursor, opencode) cairn's tools and skill (--status, --remove)
   cairn mcp                    run as an MCP server on stdio
   cairn update                 install the latest release
 
@@ -97,10 +98,7 @@ func main() {
 
 	s := agent.NewSession(cwd, cfg, reg)
 	if *model != "" {
-		s.Pin = *model
-		if *model == "auto" {
-			s.Pin = ""
-		}
+		s.SetPin(*model)
 	}
 	if *mode != "" {
 		s.Mode = *mode
@@ -400,12 +398,17 @@ func runIntegrate(args []string) int {
 		did++
 		switch {
 		case status:
-			if t.Check() {
-				fmt.Printf("  %s %-9s cairn tools installed\n", ok, t.Name)
-			} else {
+			tools, skill := t.Check(), t.SkillInstalled()
+			switch {
+			case tools && skill:
+				fmt.Printf("  %s %-9s tools and skill installed\n", ok, t.Name)
+			case tools || skill:
+				fmt.Printf("  %s %-9s %s\n", dim("~"), t.Name, dim(fmt.Sprintf("partly set up (tools %v, skill %v) · cairn integrate %s", tools, skill, t.Name)))
+			default:
 				fmt.Printf("  %s %-9s %s\n", dim("·"), t.Name, dim("not set up · cairn integrate "+t.Name))
 			}
 		case remove:
+			t.RemoveSkill()
 			where, err := t.Remove()
 			if err != nil {
 				fmt.Printf("  %s %-9s %v\n", bad, t.Name, err)
@@ -420,7 +423,14 @@ func runIntegrate(args []string) int {
 				code = 1
 				continue
 			}
-			fmt.Printf("  %s %-9s %s\n", ok, t.Name, dim(where))
+			skill, serr := t.InstallSkill()
+			if serr != nil {
+				fmt.Printf("  %s %-9s tools ok, skill failed: %v\n", bad, t.Name, serr)
+				code = 1
+				continue
+			}
+			fmt.Printf("  %s %-9s %s\n", ok, t.Name, dim(where+" + skill"))
+			_ = skill
 		}
 	}
 	if did == 0 {
@@ -429,7 +439,7 @@ func runIntegrate(args []string) int {
 	}
 	if !status && !remove && code == 0 {
 		fmt.Println()
-		fmt.Println("  Restart those agents. They now have cairn's tools:")
+		fmt.Println("  Restart those agents. They now have cairn's skill and tools:")
 		fmt.Println("    spawn_agent  run an explore / general / reviewer agent on a right-sized model")
 		fmt.Println("    ask_model    one-shot prompt to a cheap model (summaries, drafts, bulk text)")
 		fmt.Println("    route        see which model cairn would pick")
@@ -468,5 +478,9 @@ func runUpdate() int {
 		return 1
 	}
 	fmt.Printf("Installed cairn %s at %s\n", latest, exe)
+	// Refresh tools and skills in every agent, using the new binary.
+	if out, err := exec.Command(exe, "integrate").CombinedOutput(); err == nil {
+		fmt.Print(string(out))
+	}
 	return 0
 }

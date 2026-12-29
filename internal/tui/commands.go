@@ -119,6 +119,7 @@ var commands = []command{
 	{"mouse", "", "Toggle mouse scrolling vs. native text selection"},
 	{"integrate", "[claude|codex|gemini|cursor|opencode]", "Give other AI agents cairn's tools (MCP)"},
 	{"premium", "[on|off]", "Let the hardest tasks use usage-billed models (Fable)"},
+	{"writer", "[model|off]", "Use a second model to write final replies; switch /model any time, even mid-task"},
 	{"doctor", "", "Show detected providers"},
 	{"refresh", "", "Re-discover models from providers"},
 	{"exit", "", "Quit"},
@@ -233,6 +234,8 @@ func (m *Model) runCommand(line string) tea.Cmd {
 		return m.startParallel(arg)
 	case "premium":
 		return m.premiumCmd(arg)
+	case "writer":
+		return m.writerCmd(arg)
 	case "budget":
 		switch arg {
 		case "":
@@ -392,7 +395,7 @@ func (m *Model) runCommand(line string) tea.Cmd {
 			return nil
 		}
 		if arg == "auto" {
-			m.s.Pin = ""
+			m.s.SetPin("")
 			m.dec = nil
 			m.print(sFaint.Render("  │  ") + "Auto-routing on: each task gets the cheapest model that can do it well.")
 			return nil
@@ -403,13 +406,13 @@ func (m *Model) runCommand(line string) tea.Cmd {
 				return nil
 			}
 			if mi, ok := m.s.Router.ForTier(t); ok {
-				m.s.Pin = t.String()
+				m.s.SetPin(t.String())
 				m.print(sFaint.Render("  │  ") + fmt.Sprintf("Pinned to the %s tier (%s).", t, mi.ID))
 				return nil
 			}
 		}
 		if mi, ok := m.s.Reg.Find(arg); ok {
-			m.s.Pin = mi.ID
+			m.s.SetPin(mi.ID)
 			m.print(sFaint.Render("  │  ") + "Pinned to " + mi.ID + priceTag(mi))
 			return nil
 		}
@@ -754,4 +757,41 @@ func (m *Model) maxModelName() string {
 		}
 	}
 	return "premium model"
+}
+
+// writerCmd shows or sets the model that writes final replies.
+func (m *Model) writerCmd(arg string) tea.Cmd {
+	switch strings.ToLower(arg) {
+	case "":
+		cur := m.s.LiveWriter()
+		if cur == "" {
+			cur = "off"
+		}
+		m.print(sDim.Render("  writer: ") + sBold.Render(cur) + sDim.Render("   the routed model does the work, the writer composes the final reply.  /writer fast | balanced | strong | provider/model | off"))
+	case "off", "none":
+		m.s.SetWriter("")
+		m.print(sDim.Render("  Writer off: the working model writes its own replies."))
+	default:
+		if t, ok := config.ParseTier(arg); ok {
+			if t == config.TierMax && !m.s.Cfg.Routing.Premium {
+				m.print(sYellow.Render("  The max tier is usage-billed. Turn it on with /premium on first."))
+				return nil
+			}
+			if _, ok := m.s.Router.ForTier(t); !ok {
+				m.print(sRed.Render("  No model available for tier " + t.String()))
+				return nil
+			}
+			m.s.SetWriter(t.String())
+			m.print(sDim.Render("  Replies will be written by the " + t.String() + " tier. Switch the working model any time with /model, even mid-task."))
+			return nil
+		}
+		mi, ok := m.s.Reg.Find(arg)
+		if !ok {
+			m.print(sRed.Render("  Unknown model " + arg + " (see /models)"))
+			return nil
+		}
+		m.s.SetWriter(mi.ID)
+		m.print(sDim.Render("  Replies will be written by " + mi.ID + priceTag(mi)))
+	}
+	return nil
 }

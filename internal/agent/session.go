@@ -123,6 +123,11 @@ type Session struct {
 	Defs   []Def            `json:"-"`
 	Mode   string           `json:"-"` // ask | auto-edit | plan | yolo
 	Pin    string           `json:"-"` // "", tier name or provider/model
+	// Writer, when set (tier name or provider/model), writes the final reply
+	// of each turn while the routed model does the tool work.
+	Writer string `json:"-"`
+
+	liveMu sync.RWMutex // guards Pin and Writer, which UIs change mid-turn
 
 	mu           sync.Mutex
 	permMu       sync.Mutex
@@ -213,9 +218,44 @@ func (s *Session) record(m config.ModelInfo, tier config.Tier, u llm.Usage) {
 	s.turnCost += cost
 }
 
+// SetPin changes the pinned model ("" or "auto" = routing). It takes effect
+// at the next model call, even in the middle of a turn.
+func (s *Session) SetPin(pin string) {
+	if pin == "auto" {
+		pin = ""
+	}
+	s.liveMu.Lock()
+	s.Pin = pin
+	s.liveMu.Unlock()
+}
+
+// LivePin returns the current pin.
+func (s *Session) LivePin() string {
+	s.liveMu.RLock()
+	defer s.liveMu.RUnlock()
+	return s.Pin
+}
+
+// SetWriter picks the model that writes final replies ("" or "off" = none).
+func (s *Session) SetWriter(w string) {
+	if w == "off" || w == "none" {
+		w = ""
+	}
+	s.liveMu.Lock()
+	s.Writer = w
+	s.liveMu.Unlock()
+}
+
+// LiveWriter returns the current writer setting.
+func (s *Session) LiveWriter() string {
+	s.liveMu.RLock()
+	defer s.liveMu.RUnlock()
+	return s.Writer
+}
+
 // Decide picks the model for a user turn.
 func (s *Session) Decide(text string) (router.Decision, error) {
-	return s.DecideWith(text, s.Pin, router.Signals{PrevTier: s.prevTier, PrevFailures: s.prevFailures, Turns: len(s.Messages)})
+	return s.DecideWith(text, s.LivePin(), router.Signals{PrevTier: s.prevTier, PrevFailures: s.prevFailures, Turns: len(s.Messages)})
 }
 
 // DecideWith picks a model for text: pin is "", "auto", a tier name or
@@ -303,7 +343,7 @@ func (s *Session) RunTurn(ctx context.Context, text string, emit func(Event)) {
 		emit(Event{Kind: EvTurnEnd, Err: err})
 		return
 	}
-	if s.Pin == "" {
+	if s.LivePin() == "" {
 		dec = s.applyLearning(dec)
 		if dec.Tier >= config.TierStrong && s.budgetTight() {
 			if m, ok := s.Router.ForTier(config.TierBalanced); ok {
@@ -344,7 +384,7 @@ func (s *Session) RunTurn(ctx context.Context, text string, emit func(Event)) {
 		dec:    dec,
 	}
 	failures, err := s.loop(ctx, spec, &s.Messages, emit)
-	if err != nil && dec.Tier == config.TierMax && s.Pin == "" && premiumUnavailable(err) {
+	if err != nil && dec.Tier == config.TierMax && s.LivePin() == "" && premiumUnavailable(err) {
 		// The account can't use the usage-billed model (no access, or no
 		// credits): turn premium off for this session and retry on strong.
 		s.Cfg.Routing.Premium = false
@@ -415,19 +455,41 @@ func (s *Session) loop(ctx context.Context, spec loopSpec, msgs *[]llm.Message, 
 	if prov == nil {
 		return 0, fmt.Errorf("provider %q not available", m.Provider)
 	}
-	var specs []llm.ToolSpec
-	if !prov.Agentic() {
+	specsFor := func(p llm.Provider) []llm.ToolSpec {
+		var out []llm.ToolSpec
+		if p.Agentic() {
+			return out
+		}
 		names := make([]string, 0, len(spec.tools))
 		for n := range spec.tools {
 			names = append(names, n)
 		}
 		sort.Strings(names) // deterministic order keeps the prompt cache warm
 		for _, n := range names {
-			specs = append(specs, spec.tools[n].Spec)
+			out = append(out, spec.tools[n].Spec)
 		}
+		return out
 	}
+	specs := specsFor(prov)
+	startPin := s.LivePin()
 	failures := 0
 	for iter := 0; iter < 200; iter++ {
+		if spec.agent == "" && iter > 0 {
+			// The user may have switched models mid-turn: honour it from the
+			// next call on, keeping the conversation so far.
+			if pin := s.LivePin(); pin != startPin {
+				startPin = pin
+				if nd, err := s.DecideWith("", pin, router.Signals{PrevTier: &spec.dec.Tier}); err == nil && nd.Model.ID != m.ID {
+					if np := s.Reg.Provider(nd.Model.Provider); np != nil {
+						spec.dec, m, prov = nd, nd.Model, np
+						specs = specsFor(prov)
+						nd.Reason = "switched mid-turn"
+						emit(Event{Kind: EvTurnStart, Decision: &nd})
+						emit(Event{Kind: EvNotice, Text: "Switched to " + m.ID + " for the rest of this turn."})
+					}
+				}
+			}
+		}
 		if err := s.budgetCheck(); err != nil {
 			*msgs = append(*msgs, llm.Message{Role: llm.RoleAssistant, Text: "(stopped: budget reached)", Model: m.ID})
 			return failures, err
@@ -441,9 +503,17 @@ func (s *Session) loop(ctx context.Context, spec loopSpec, msgs *[]llm.Message, 
 			Model: m.Model, System: system, Messages: *msgs, Tools: specs, Effort: spec.dec.Effort,
 			PermissionMode: s.Mode, SessionKey: s.ID + "/" + spec.agent,
 		}
+		// With a writer model the worker's text is held back: narration
+		// before tool calls is flushed, a final answer is handed to the writer.
+		hold := spec.agent == "" && iter >= 0 && s.writerFor(m) != nil
+		var held []string
 		resp, err := prov.Stream(ctx, req, func(e llm.Event) {
 			switch e.Kind {
 			case llm.EvText:
+				if hold {
+					held = append(held, e.Text)
+					return
+				}
 				emit(Event{Kind: EvText, Agent: spec.agent, Text: e.Text})
 			case llm.EvThinking:
 				emit(Event{Kind: EvThinking, Agent: spec.agent, Text: e.Text})
@@ -468,6 +538,22 @@ func (s *Session) loop(ctx context.Context, spec loopSpec, msgs *[]llm.Message, 
 		*msgs = append(*msgs, resp.Message)
 
 		calls := resp.Message.ToolCalls
+		flush := func() {
+			for _, t := range held {
+				emit(Event{Kind: EvText, Agent: spec.agent, Text: t})
+			}
+			held = nil
+		}
+		if len(calls) == 0 && hold && resp.Stop != llm.StopRefusal && iter > 0 && strings.TrimSpace(resp.Message.Text) != "" {
+			if w := s.writerFor(m); w != nil {
+				if err := s.writeFinal(ctx, spec, w, msgs, emit); err != nil {
+					flush() // writer failed: keep the worker's own answer
+					emit(Event{Kind: EvNotice, Text: "Writer model failed (" + firstLine(err.Error(), 80) + "); kept " + m.ID + "'s answer."})
+				}
+				return failures, nil
+			}
+		}
+		flush()
 		if len(calls) == 0 {
 			if resp.Stop == llm.StopRefusal {
 				emit(Event{Kind: EvNotice, Agent: spec.agent, Text: "The model declined this request."})
@@ -929,4 +1015,49 @@ func premiumUnavailable(err error) bool {
 		}
 	}
 	return false
+}
+
+// writerFor returns the model that should write final replies, or nil when no
+// writer is set or it would be the same model as the worker.
+func (s *Session) writerFor(worker config.ModelInfo) *config.ModelInfo {
+	w := s.LiveWriter()
+	if w == "" {
+		return nil
+	}
+	d, err := s.DecideWith("", w, router.Signals{})
+	if err != nil || d.Model.ID == worker.ID || s.Reg.Provider(d.Model.Provider) == nil {
+		return nil
+	}
+	if s.Reg.Provider(d.Model.Provider).Agentic() {
+		return nil // CLIs run their own tool loop; they can't just write
+	}
+	return &d.Model
+}
+
+const writerNote = "Write the final reply to the user now. Use only what the conversation above establishes; do not call tools. Be accurate, complete and concise; the draft above is from the model that did the work, so keep its facts but improve the writing."
+
+// writeFinal replaces the worker's last (held-back) message with a reply
+// written by the writer model, streaming it to the UI.
+func (s *Session) writeFinal(ctx context.Context, spec loopSpec, w *config.ModelInfo, msgs *[]llm.Message, emit func(Event)) error {
+	prov := s.Reg.Provider(w.Provider)
+	hist := append(append([]llm.Message{}, *msgs...), llm.Message{Role: llm.RoleUser, Text: writerNote})
+	emit(Event{Kind: EvNotice, Text: "Writing the reply with " + w.ID + "."})
+	emit(Event{Kind: EvModelCall})
+	resp, err := prov.Stream(ctx, llm.Request{
+		Model: w.Model, System: spec.system, Messages: hist,
+		Effort: router.EffortFor(w.Tier), SessionKey: s.ID + "/writer",
+	}, func(e llm.Event) {
+		if e.Kind == llm.EvText {
+			emit(Event{Kind: EvText, Text: e.Text})
+		}
+	})
+	if err != nil {
+		return err
+	}
+	s.record(*w, w.Tier, resp.Usage)
+	emit(Event{Kind: EvUsage})
+	resp.Message.Model = w.ID
+	resp.Message.ToolCalls = nil
+	(*msgs)[len(*msgs)-1] = resp.Message
+	return nil
 }
