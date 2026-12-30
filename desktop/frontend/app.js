@@ -519,7 +519,7 @@ function drainQueue(e) {
 function renderQueue() {
   qEl.replaceChildren(...queue.map((q, i) => {
     const c = mk('div', 'qitem');
-    c.append(mk('span', 'qlabel', 'Queued'), mk('span', 'qtext', q));
+    c.append(mk('span', 'qlabel', 'queued'), mk('span', 'qtext', q));
     c.append(button('qx', svg('i-x', 12), 'Remove', () => { queue.splice(i, 1); renderQueue(); }));
     return c;
   }));
@@ -958,7 +958,17 @@ async function submit() {
   const text = input.value.trim();
   if (running) {
     if (!text) { api().Stop(); return; }
-    if (text.startsWith('/') && !text.startsWith('//')) { toast('Commands run once cairn is idle'); return; }
+    if (text.startsWith('/') && !text.startsWith('//')) {
+      // Like the terminal: settings commands run right away, even mid-task.
+      const name = text.split(/\s+/)[0];
+      if (IDLE_ONLY.has(name)) { toast(`${name} runs once cairn is idle`); return; }
+      input.value = '';
+      autosize();
+      hidePop();
+      updateSend();
+      await runCommand(text);
+      return;
+    }
     queue.push(text);
     input.value = '';
     autosize();
@@ -1062,6 +1072,7 @@ function renderChips(chips) {
 }
 
 // ---------- / commands and @ files ----------
+const IDLE_ONLY = new Set(['/new', '/clear', '/undo', '/rewind', '/compact', '/open']);
 const CMDS = [
   ['/new', 'Start a new chat'],
   ['/undo', 'Revert the last file change'],
@@ -1069,6 +1080,8 @@ const CMDS = [
   ['/compact', 'Summarize the chat to free up context'],
   ['/model', 'auto, fast, balanced, strong or provider/model', true],
   ['/mode', 'ask, auto-edit, plan or yolo', true],
+  ['/writer', 'Pick the model that writes final replies: fast, balanced, strong or off', true],
+  ['/premium', 'Let hard tasks use usage-billed models: on or off', true],
   ['/budget', 'Cap this chat’s spend, e.g. /budget 2', true],
   ['/cost', 'Show spend and routing'],
   ['/open', 'Open another project folder'],
@@ -1155,6 +1168,15 @@ async function runCommand(text) {
       if (!arg) return $('#modebtn').click();
       if (!MODES.some(m => m[0] === arg)) return toast('Use /mode ask, auto-edit, plan or yolo');
       return setMode(arg);
+    case '/writer': {
+      if (!arg) return $('#modelbtn').click();
+      return setWriter(arg === 'none' ? 'off' : arg);
+    }
+    case '/premium': {
+      if (!S || !S.premiumOK) return toast('No usage-billed model is available. It needs an Anthropic key or `ant auth login` with cloud credits.');
+      if (arg !== 'on' && arg !== 'off') return toast(`Usage-billed models are ${S.premium ? 'on' : 'off'}. Use /premium on or /premium off.`);
+      return setPremium(arg === 'on');
+    }
     case '/budget': {
       const n = parseFloat(arg.replace('$', ''));
       if (isNaN(n)) return toast('Use /budget 2 for a $2 cap, or /budget 0 to remove it');

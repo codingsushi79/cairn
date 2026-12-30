@@ -450,17 +450,19 @@ kbd.k{font:500 11px "JetBrains Mono",monospace;color:var(--ink2);border:1px soli
 .ustat{margin:0 0 12px}
 
 /* ---------- working strip, queue ---------- */
-.live{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto 8px;padding:0 6px;font-size:13px;color:var(--mute);animation:liveIn .22s var(--ease)}
-.live .wl{background:linear-gradient(90deg,var(--mute) 0%,var(--ink) 50%,var(--mute) 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 1.8s linear infinite;font-weight:550;flex:none}
-.live .wd{color:var(--faint);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-.live .wt{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
+#live{display:flex;align-items:center;gap:10px;max-width:760px;margin:0 auto 8px;padding:0 6px;font-size:13px;color:var(--mute);animation:liveIn .22s var(--ease)}
+#live .wl{background:linear-gradient(90deg,var(--mute) 0%,var(--ink) 50%,var(--mute) 100%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 1.8s linear infinite;font-weight:550;flex:none}
+#live .wd{color:var(--faint);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#live .wt{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;flex:none}
 @keyframes liveIn{from{opacity:0;transform:translateY(6px)}}
 .queue{max-width:760px;margin:0 auto}
-.queue:not(:empty){margin-bottom:8px;display:flex;flex-direction:column;gap:5px}
-.qitem{display:flex;align-items:center;gap:10px;padding:6px 8px 6px 12px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--card) 70%,transparent);font-size:13px;animation:rise .2s var(--ease)}
-.qlabel{font-size:11px;font-weight:600;color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent);padding:1px 7px;border-radius:99px;flex:none}
-.qtext{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2)}
-.qx{width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--faint);display:grid;place-items:center;flex:none}
+.queue:not(:empty){margin-bottom:8px;display:flex;flex-direction:column;gap:1px}
+.qitem{display:flex;align-items:center;gap:8px;padding:1px 6px;font-size:12.5px;color:var(--faint);animation:rise .2s var(--ease)}
+.qlabel{flex:none;font-variant:small-caps;letter-spacing:.03em}
+.qlabel::after{content:":"}
+.qtext{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qx{width:20px;height:20px;border:0;border-radius:6px;background:transparent;color:var(--faint);display:grid;place-items:center;flex:none;opacity:0;transition:opacity .12s}
+.qitem:hover .qx,.qx:focus-visible{opacity:1}
 .qx:hover{background:var(--hover);color:var(--ink)}
 #composer.busy::before{content:"";position:absolute;left:18px;right:18px;top:-1px;height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);background-size:40% 100%;background-repeat:no-repeat;animation:sweep 1.6s var(--ease) infinite}
 @keyframes sweep{from{background-position:-60% 0}to{background-position:160% 0}}
